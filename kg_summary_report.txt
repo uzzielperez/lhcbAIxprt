@@ -1,0 +1,31 @@
+ACE KNOWLEDGE GRAPH SUMMARY REPORT
+==================================================
+
+Generated: 2025-10-17 11:57:56
+Total Nodes: 63
+
+CATEGORY BREAKDOWN:
+  expert_knowledge: 16 nodes
+  visual_knowledge: 4 nodes
+  extracted_concept: 29 nodes
+  improvement_suggestion: 1 nodes
+  ace_add: 13 nodes
+
+TOP 10 NODES BY USAGE:
+  expert_03b1d1e5: 5 uses (expert_knowledge)
+  expert_0c698441: 3 uses (expert_knowledge)
+  expert_f0960d13: 3 uses (expert_knowledge)
+  expert_1eadbefd: 2 uses (expert_knowledge)
+  extracted_concept_bc9a7de7: 2 uses (extracted_concept)
+  extracted_concept_58532a00: 2 uses (extracted_concept)
+  expert_08c64b3d: 1 uses (expert_knowledge)
+  expert_ddbf3531: 1 uses (expert_knowledge)
+  extracted_concept_d0786dd9: 1 uses (extracted_concept)
+  extracted_concept_b1812b69: 1 uses (extracted_concept)
+
+HIGH CONFIDENCE NODES (≥0.9): 26
+  expert_03b1d1e5: 1.00 (expert_knowledge)
+  expert_08c64b3d: 1.00 (expert_knowledge)
+  expert_1eadbefd: 1.00 (expert_knowledge)
+  expert_ddbf3531: 1.00 (expert_knowledge)
+  expert_0d494c4e: 1.00 (expert_knowledge)

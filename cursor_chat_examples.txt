@@ -1,0 +1,63 @@
+# Example Prompts for Cursor AI Chat
+
+Copy and paste these into Cursor's AI chat sidebar:
+
+## Basic Queries
+
+1. "Use the RAG API to answer: What is the branching ratio?"
+
+2. "Query my RAG system: What is the branching ratio measured by this paper?"
+
+3. "Use cursor_rag_client.py to answer: What methodology was used in this analysis?"
+
+## With ReAct Agent
+
+4. "Use the RAG API with ReAct enabled to answer: What is the branching ratio?"
+
+5. "Query my RAG system with Sequential RAG Agent: Explain the analysis methodology"
+
+6. "Use ReAct agent to get a comprehensive answer about: What are the systematic uncertainties?"
+
+## With Refinement
+
+7. "Use RAG API with refinement enabled to answer: What is the branching ratio?"
+
+8. "Query with both ReAct and refinement: Explain the candidate reconstruction and selection"
+
+## Multiple Questions
+
+9. "Use the RAG API to answer these questions:
+   - What is the branching ratio?
+   - What data sample was used?
+   - What are the systematic uncertainties?"
+
+## Code Generation
+
+10. "Create a Python function that uses my RAG API to answer physics questions"
+
+11. "Write a script that queries my RAG system and saves the results to a file"
+
+12. "Show me how to use cursor_rag_client.py to query the RAG API"
+
+## Analysis
+
+13. "Use my RAG system to analyze this question: [your question here]"
+
+14. "Help me understand this physics concept using my RAG system: [concept]"
+
+15. "Compare answers from RAG with and without ReAct for: What is the branching ratio?"
+
+## Debugging
+
+16. "Test if my RAG API is working by querying: Hello, can you hear me?"
+
+17. "Check the knowledge graph in my RAG system and tell me how many nodes it has"
+
+18. "List all documents in my RAG system"
+
+## Integration
+
+19. "Help me integrate the RAG API into my analysis code"
+
+20. "Create a wrapper function that uses RAG to answer questions about my physics analysis"
+

@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import List, Dict, Any, Optional
 import pickle
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 import base64
 from PIL import Image
 import io
@@ -44,19 +44,111 @@ except ImportError:
     ANTHROPIC_AVAILABLE = False
 
 # Import ACE framework
-from ace_framework import ACESystem, FeedbackEntry
+from ace_framework import ACESystem, FeedbackEntry, LearningMetrics
 
-# Set page config
+# Import Sequential RAG Agent
+from sequential_rag_agent import SequentialRAGAgent
+
+# Set page config - ChatGPT-like interface
 st.set_page_config(
-    page_title=" Shifter Assistant with ACE & Vision", 
-    page_icon="🧠", 
+    page_title="RAG Assistant", 
+    page_icon=None, 
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed",  # Starts collapsed, but can be expanded by clicking the arrow
+    menu_items=None
 )
 
-# Custom CSS (enhanced for vision features)
+# Modern ChatGPT-like CSS
 st.markdown("""
     <style>
+    /* Hide Streamlit default elements */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    /* Keep header visible for sidebar toggle button */
+    header {visibility: visible !important;}
+    /* Ensure sidebar toggle buttons are visible - Streamlit uses these selectors */
+    button[kind="header"] {visibility: visible !important; display: block !important; opacity: 1 !important;}
+    button[data-testid="baseButton-header"] {visibility: visible !important; display: block !important; opacity: 1 !important;}
+    /* Target the sidebar toggle button specifically */
+    header button:first-child {visibility: visible !important; display: block !important; opacity: 1 !important;}
+    /* Hide header text but keep buttons */
+    header .css-1v0mbdj {visibility: hidden;}
+    
+    /* Main container - centered like ChatGPT */
+    .main .block-container {
+        padding-top: 1rem;
+        padding-bottom: 1rem;
+        max-width: 900px;
+    }
+    
+    /* Chat message styling */
+    .stChatMessage {
+        padding: 1rem 0;
+    }
+    
+    .stChatMessage[data-testid="user"] {
+        background-color: transparent;
+    }
+    
+    .stChatMessage[data-testid="assistant"] {
+        background-color: transparent;
+    }
+    
+    /* Input area styling */
+    .stChatInputContainer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: white;
+        border-top: 1px solid #e0e0e0;
+        padding: 1rem;
+        z-index: 100;
+        box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+    }
+    
+    /* Sidebar styling */
+    .css-1d391kg {
+        padding-top: 1rem;
+    }
+    
+    /* Code blocks */
+    pre {
+        background-color: #f5f5f5;
+        border-radius: 0.25rem;
+        padding: 0.75rem;
+        overflow-x: auto;
+        margin: 0.5rem 0;
+    }
+    
+    /* Links */
+    a {
+        color: #19c37d;
+        text-decoration: none;
+    }
+    
+    a:hover {
+        text-decoration: underline;
+    }
+    
+    /* Source citations */
+    .sources {
+        margin-top: 0.5rem;
+        padding-top: 0.5rem;
+        border-top: 1px solid #e0e0e0;
+        font-size: 0.85rem;
+        color: #666;
+    }
+    
+    /* Feedback buttons */
+    .feedback-buttons {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+        padding-top: 0.5rem;
+    }
+    
+    /* Legacy styles for compatibility */
     .big-font {
         font-size:20px !important;
         font-weight: bold;
@@ -69,11 +161,6 @@ st.markdown("""
     }
     .error-text {
         color: #ff4b4b;
-    }
-    .header-style {
-        font-size: 24px;
-        font-weight: bold;
-        margin-bottom: 10px;
     }
     .doc-container {
         border: 1px solid #ddd;
@@ -88,24 +175,9 @@ st.markdown("""
         margin: 5px 0;
         background-color: #f0f8f0;
     }
-    .chat-message {
-        padding: 10px;
-        margin: 5px 0;
-        border-radius: 10px;
-    }
-    .user-message {
-        background-color: #e3f2fd;
-        margin-left: 20px;
-    }
-    .assistant-message {
-        background-color: #f0f8f0;
-        margin-right: 20px;
-        color: #000000;
-        border: 1px solid #ddd;
-    }
     .response-container {
         background-color: #ffffff;
-        border: 2px solid #4CAF50;
+        border: 1px solid #e0e0e0;
         border-radius: 10px;
         padding: 20px;
         margin: 10px 0;
@@ -125,27 +197,6 @@ st.markdown("""
         padding: 20px;
         margin: 10px 0;
         color: #000000;
-    }
-    .ace-metric {
-        background-color: #f0f8ff;
-        border: 2px solid #2196F3;
-        border-radius: 10px;
-        padding: 15px;
-        margin: 10px 0;
-        color: #000000;
-    }
-    .knowledge-node {
-        background-color: #f8f9fa;
-        border: 1px solid #dee2e6;
-        border-radius: 8px;
-        padding: 10px;
-        margin: 5px 0;
-    }
-    .relationship-item {
-        background-color: #e8f5e8;
-        border-left: 4px solid #28a745;
-        padding: 8px;
-        margin: 3px 0;
     }
     </style>
     """, unsafe_allow_html=True)
@@ -224,12 +275,143 @@ class DocumentProcessor:
         self.image_processor = ImageProcessor()
     
     def extract_text_from_pdf(self, file_content: bytes) -> str:
-        """Extract text from PDF file"""
+        """Extract text from PDF file with enhanced cleaning for scientific papers"""
         try:
             reader = PyPDF2.PdfReader(io.BytesIO(file_content))
             text = ""
             for page in reader.pages:
-                text += page.extract_text()
+                page_text = page.extract_text()
+                if page_text:
+                    text += page_text + "\n"
+            
+            # === STEP 1: Fix ligatures (common PDF extraction issue) ===
+            # These are characters that PDF often breaks apart
+            ligature_fixes = {
+                'ff': 'ff',  # ff ligature
+                'fi': 'fi',  # fi ligature  
+                'fl': 'fl',  # fl ligature
+                'ffi': 'ffi', # ffi ligature
+                'ffl': 'ffl', # ffl ligature
+                'ﬀ': 'ff',
+                'ﬁ': 'fi',
+                'ﬂ': 'fl',
+                'ﬃ': 'ffi',
+                'ﬄ': 'ffl',
+                '−': '-',    # minus sign
+                '–': '-',    # en dash
+                '—': '-',    # em dash
+                '"': '"',    # smart quotes
+                '"': '"',
+                ''': "'",
+                ''': "'",
+                '…': '...',  # ellipsis
+                '×': 'x',    # multiplication
+                '±': '+/-',  # plus-minus
+                '≈': '~',    # approximately
+                '≤': '<=',
+                '≥': '>=',
+                '→': '->',   # arrow (common in physics)
+                '←': '<-',
+                '↔': '<->',
+                'Λ': 'Lambda',  # Greek letters common in physics
+                'Σ': 'Sigma',
+                'Ξ': 'Xi',
+                'Ω': 'Omega',
+                'γ': 'gamma',
+                'π': 'pi',
+                'μ': 'mu',
+                'τ': 'tau',
+                'ν': 'nu',
+                'φ': 'phi',
+                'ψ': 'psi',
+                'η': 'eta',
+                'ρ': 'rho',
+                'σ': 'sigma',
+                'χ': 'chi',
+            }
+            for old, new in ligature_fixes.items():
+                text = text.replace(old, new)
+            
+            # === STEP 2: Fix broken words from ligature issues ===
+            # Common patterns where ligatures cause word breaks
+            broken_word_fixes = [
+                (r'\bdi\s+erent\b', 'different'),
+                (r'\bdi\s+erence\b', 'difference'),
+                (r'\bdi\s+cult\b', 'difficult'),
+                (r'\be\s+ect\b', 'effect'),
+                (r'\be\s+ective\b', 'effective'),
+                (r'\be\s+ciency\b', 'efficiency'),
+                (r'\be\s+cient\b', 'efficient'),
+                (r'\bspeci\s+c\b', 'specific'),
+                (r'\bsigni\s+cant\b', 'significant'),
+                (r'\bsigni\s+cance\b', 'significance'),
+                (r'\b\s+rst\b', 'first'),
+                (r'\b\s+nal\b', 'final'),
+                (r'\b\s+nd\b', 'find'),
+                (r'\b\s+t\b', 'fit'),
+                (r'\bcon\s+guration\b', 'configuration'),
+                (r'\bclari\s+cation\b', 'clarification'),
+                (r'\bquanti\s+ed\b', 'quantified'),
+                (r'\bidenti\s+ed\b', 'identified'),
+                (r'\bveri\s+ed\b', 'verified'),
+                (r'\bspeci\s+ed\b', 'specified'),
+                (r'\bmodi\s+ed\b', 'modified'),
+                (r'\bclassi\s+ed\b', 'classified'),
+                (r'\bjusti\s+ed\b', 'justified'),
+                (r'\bsimpli\s+ed\b', 'simplified'),
+                (r'\bampli\s+ed\b', 'amplified'),
+            ]
+            for pattern, replacement in broken_word_fixes:
+                text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+            
+            # === STEP 3: Clean up LaTeX/physics notation artifacts ===
+            # Remove patterns like "0 b!" which are broken LaTeX (Λ⁰_b →)
+            text = re.sub(r'\b\d+\s*b\s*[!→]\s*', '', text)
+            # Remove other common LaTeX artifacts
+            text = re.sub(r'\\[a-zA-Z]+\{[^}]*\}', '', text)  # \command{arg}
+            text = re.sub(r'\\[a-zA-Z]+', '', text)  # \command
+            text = re.sub(r'\$[^$]+\$', '[math]', text)  # inline math
+            text = re.sub(r'\^\{[^}]+\}', '', text)  # superscripts
+            text = re.sub(r'_\{[^}]+\}', '', text)  # subscripts
+            
+            # === STEP 4: Remove line numbers and page numbers ===
+            lines = text.split('\n')
+            cleaned_lines = []
+            for line in lines:
+                line = re.sub(r'^\d+\s+', '', line.strip())
+                line = re.sub(r'\[(?:Page\s+)?\d+\]\s*', '', line)
+                if line and not (line.strip().isdigit() and len(line.strip()) <= 4):
+                    cleaned_lines.append(line)
+            text = '\n'.join(cleaned_lines)
+            
+            # === STEP 5: Fix spacing issues ===
+            text = re.sub(r'\s+([,.!?;:])', r'\1', text)
+            text = re.sub(r' {2,}', ' ', text)
+            text = re.sub(r'\s*\(\s*', ' (', text)
+            text = re.sub(r'\s*\)\s*', ') ', text)
+            
+            # === STEP 6: Remove lines that are mostly gibberish ===
+            final_lines = []
+            for line in text.split('\n'):
+                line = line.strip()
+                if not line:
+                    continue
+                # Skip lines that are mostly numbers or special chars
+                alpha_chars = len(re.findall(r'[a-zA-Z]', line))
+                total_chars = len(line.replace(' ', ''))
+                if total_chars > 0 and alpha_chars / total_chars < 0.3:
+                    continue
+                if len(line) <= 3 and not re.search(r'[a-zA-Z]{2,}', line):
+                    continue
+                final_lines.append(line)
+            
+            text = '\n'.join(final_lines)
+            
+            # === STEP 7: Final cleanup ===
+            text = re.sub(r'\n{3,}', '\n\n', text)
+            text = re.sub(r' {2,}', ' ', text)
+            text = text.strip()
+            
             return text
         except Exception as e:
             st.error(f"Error processing PDF: {str(e)}")
@@ -340,14 +522,79 @@ class SimpleTextSearch:
     def add_document(self, doc_data: Dict[str, Any]):
         """Add document to search index"""
         try:
-            # Chunk the document
-            chunks = self.chunk_text(doc_data['content'])
+            # Clean the content before chunking - remove line numbers and page numbers
+            text = doc_data['content']
+            
+            # Remove line numbers (numbers at start of lines)
+            lines = text.split('\n')
+            cleaned_lines = []
+            for line in lines:
+                # Remove line numbers at start: "6 " or "44 "
+                line = re.sub(r'^\d+\s+', '', line.strip())
+                # Remove page numbers in brackets: "[16]"
+                line = re.sub(r'\[\d+\]\s*', '', line)
+                # Skip lines that are just numbers (likely line numbers)
+                if line and not (line.strip().isdigit() and len(line.strip()) <= 4):
+                    # Skip lines that are mostly numbers
+                    words = line.split()
+                    if words and not (len(words) == 1 and words[0].isdigit()):
+                        cleaned_lines.append(line)
+            
+            cleaned_text = '\n'.join(cleaned_lines)
+            # Remove excessive whitespace
+            cleaned_text = re.sub(r'\n{3,}', '\n\n', cleaned_text)
+            cleaned_text = re.sub(r' {2,}', ' ', cleaned_text)
+            
+            # Update doc_data with cleaned content
+            doc_data['content'] = cleaned_text
+            
+            # Chunk the cleaned document
+            chunks = self.chunk_text(cleaned_text)
             
             # Store document and chunk metadata
             self.documents.append(doc_data)
             doc_id = len(self.documents) - 1
             
             for i, chunk in enumerate(chunks):
+                chunk = chunk.strip()
+                if chunk:
+                    # Enhanced filtering for chunks
+                    words = chunk.split()
+                    
+                    # Minimum word count check
+                    if len(words) < 3:
+                        continue
+                    
+                    # Check if chunk has enough meaningful words (not just numbers/symbols)
+                    meaningful_words = []
+                    for word in words:
+                        # Count words that have at least 2 alphabetic characters
+                        if len(re.findall(r'[a-zA-Z]', word)) >= 2:
+                            meaningful_words.append(word)
+                    
+                    # Need at least 2 meaningful words
+                    if len(meaningful_words) < 2:
+                        continue
+                    
+                    # Check ratio of meaningful content
+                    total_chars = len(chunk.replace(' ', ''))
+                    alphabetic_chars = len(re.findall(r'[a-zA-Z]', chunk))
+                    if total_chars > 0:
+                        alpha_ratio = alphabetic_chars / total_chars
+                        # Skip chunks that are mostly numbers/special characters
+                        if alpha_ratio < 0.3:
+                            continue
+                    
+                    # Check for common PDF extraction artifacts
+                    # Skip chunks that are mostly standalone numbers/symbols
+                    if re.match(r'^[\d\s!@#$%^&*()_+\-=\[\]{}|;:\'",.<>?/~`]+$', chunk):
+                        continue
+                    
+                    # Skip chunks that look like LaTeX artifacts (e.g., "0 b! " pattern)
+                    if re.search(r'^\d+\s+[a-zA-Z]\s*[!@#$%^&*()_+\-=\[\]{}|;:\'",.<>?/~`]\s*$', chunk):
+                        continue
+                    
+                    # All checks passed - add chunk
                 self.chunks.append(chunk)
                 self.chunk_metadata.append({
                     'doc_id': doc_id,
@@ -615,8 +862,35 @@ class VisionRAGSystem:
     def load_search_index(self):
         """Load existing search index"""
         search_index_path = "shifter_docs_vision"
+        # Check if user wants to start fresh (skip loading if flag is set)
+        if st.session_state.get("clear_documents", False):
+            st.session_state.clear_documents = False
+            return
         if os.path.exists(f"{search_index_path}.pkl"):
             self.search_engine.load_from_disk(search_index_path)
+    
+    def clear_all_documents(self):
+        """Clear all documents from the system"""
+        self.search_engine.documents = []
+        self.search_engine.chunks = []
+        self.search_engine.chunk_metadata = []
+        
+        # Delete pickle files
+        import glob
+        for pkl_file in glob.glob("shifter_docs*.pkl"):
+            try:
+                os.remove(pkl_file)
+            except:
+                pass
+        
+        # Also delete ACE knowledge graph pickle files
+        for pkl_file in glob.glob("*_ace.pkl"):
+            try:
+                os.remove(pkl_file)
+            except:
+                pass
+        
+        return True
     
     def save_search_index(self):
         """Save search index to disk"""
@@ -931,7 +1205,18 @@ Please analyze the provided image and provide a helpful response based on both t
             # Get relevant documents
             if not context_docs:
                 search_results = self.search_engine.search(query, k=3)
-                context_docs = [result['content'] for result in search_results]
+                # Clean context docs - remove line numbers and filter out number-only chunks
+                context_docs = []
+                for result in search_results:
+                    content = result['content']
+                    # Remove line numbers and page numbers
+                    content = re.sub(r'^\d+\s+', '', content)
+                    content = re.sub(r'\[\d+\]\s*', '', content)
+                    # Only add if it has meaningful content (not just numbers)
+                    words = content.split()
+                    non_numeric = [w for w in words if not w.isdigit()]
+                    if len(non_numeric) >= 3:  # At least 3 non-numeric words
+                        context_docs.append(content)
             
             # Get memory context
             memory_context = ""
@@ -948,7 +1233,7 @@ Your role is to:
 4. Suggest who to contact or what resources to use when your knowledge isn't sufficient
 5. Learn from previous conversations to provide better assistance
 
-IMPORTANT: Focus ONLY on the specific question asked. Do not mention unrelated problems or procedures unless directly relevant to the user's question. If the user asks about general procedures, provide general guidance. If they ask about specific problems, provide specific solutions. Always be concise but complete, and prioritize safety and accuracy."""
+IMPORTANT: Focus ONLY on the specific question asked. Do not mention unrelated problems or procedures unless directly relevant to the user's question. If the user asks about general procedures, provide general guidance. If they ask about specific problems, provide specific solutions. Always be concise but complete, and prioritize safety and accuracy. Do not include line numbers or page numbers in your response."""
 
             # Build context and compress if needed
             full_context = f"""Available Documentation Context:
@@ -1018,62 +1303,61 @@ if 'selected_text_model' not in st.session_state:
 
 # Main App
 def main():
-    st.title("🧠  Shifter Assistant with ACE & Vision 👁️")
-    st.markdown("""
-    *Autonomous self-improving AI assistant for operational staff - Upload documentation and images, get instant, context-aware help with continuous learning*
-    
-    🧠 **ACE Framework**: Autonomous learning system that improves from every interaction
-    👁️ **Vision Capabilities**: Upload images of equipment, error screens, diagrams, and get AI-powered analysis
-    📚 **Shared Document Library**: Uses same documents as your existing vision app
-    """)
+    st.title("RAG Assistant")
     
     # Sidebar
-    st.sidebar.title("📚 Document & Image Management")
+    st.sidebar.title("Document & Image Management")
     
     # Model selection
-    st.sidebar.header("🤖 Model Selection")
-    vision_model = st.sidebar.selectbox(
-        "Vision Model",
-        options=list(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.vision_models.keys()),
-        format_func=lambda x: st.session_state.vision_rag_system.adaptive_pipeline.base_rag.vision_models[x],
-        key="selected_vision_model"
+    st.sidebar.header("Model Selection")
+    
+    # Combined model selector - all models (text + vision)
+    all_models = {}
+    all_models.update(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.text_models)
+    all_models.update(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.vision_models)
+    
+    selected_model = st.sidebar.selectbox(
+        "Select Model",
+        options=list(all_models.keys()),
+        format_func=lambda x: all_models[x],
+        key="selected_model",
+        index=0 if 'selected_model' not in st.session_state else None
     )
     
-    text_model = st.sidebar.selectbox(
-        "Text Model",
-        options=list(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.text_models.keys()),
-        format_func=lambda x: st.session_state.vision_rag_system.adaptive_pipeline.base_rag.text_models[x],
-        key="selected_text_model"
-    )
+    # Store separately for backward compatibility
+    if selected_model in st.session_state.vision_rag_system.adaptive_pipeline.base_rag.vision_models:
+        st.session_state.selected_vision_model = selected_model
+    if selected_model in st.session_state.vision_rag_system.adaptive_pipeline.base_rag.text_models:
+        st.session_state.selected_text_model = selected_model
     
     # Hugging Face API Configuration
     if HF_AVAILABLE:
-        st.sidebar.header("🤗 HuggingFace API")
+        st.sidebar.header("HuggingFace API")
         
         # Check if API key is configured in secrets
         hf_processor = get_hf_processor()
         api_info = hf_processor.get_model_info()
         
         if api_info.get("api_configured"):
-            st.sidebar.success("✅ API Key Configured")
-            st.sidebar.info(f"📊 {api_info.get('available_models')} models available")
-            st.sidebar.info(f"🆓 {api_info.get('free_models')} free models")
+            st.sidebar.success("API Key Configured")
+            st.sidebar.info(f"{api_info.get('available_models')} models available")
+            st.sidebar.info(f"{api_info.get('free_models')} free models")
             
             # Test API connection
-            if st.sidebar.button("🔍 Test API Connection"):
+            if st.sidebar.button("Test API Connection"):
                 with st.spinner("Testing connection..."):
                     test_result = hf_processor.test_api_connection()
                     if "✅" in test_result:
-                        st.sidebar.success(test_result)
+                        st.sidebar.success(test_result.replace("✅", "").strip())
                     else:
                         st.sidebar.error(test_result)
         else:
-            st.sidebar.warning("⚠️ API Key Required")
+            st.sidebar.warning("API Key Required")
             st.sidebar.info("Add your Hugging Face API key to `.streamlit/secrets.toml`:")
             st.sidebar.code('huggingface_api_key = "your_api_key_here"')
             
         # Model information
-        with st.sidebar.expander("📋 Available Models"):
+        with st.sidebar.expander("Available Models"):
             available_models = hf_processor.get_available_models()
             
             for model_key, model_info in available_models.items():
@@ -1083,38 +1367,38 @@ def main():
                 st.write(f"_{model_info['description']}_")
                 st.write("---")
     else:
-        st.sidebar.header("🤗 HuggingFace API")
-        st.sidebar.warning("⚠️ HuggingFace API not available")
+        st.sidebar.header("HuggingFace API")
+        st.sidebar.warning("HuggingFace API not available")
         st.sidebar.info("Check your internet connection")
 
     # OpenAI API Configuration
-    st.sidebar.header("🧠 OpenAI Vision")
+    st.sidebar.header("OpenAI Vision")
     if OPENAI_AVAILABLE:
         if "openai_api_key" in st.secrets:
-            st.sidebar.success("✅ OpenAI API Key Configured")
+            st.sidebar.success("OpenAI API Key Configured")
             st.sidebar.info("Models: GPT-4o-mini, GPT-4o")
         else:
-            st.sidebar.warning("⚠️ OpenAI API Key Required")
+            st.sidebar.warning("OpenAI API Key Required")
             st.sidebar.info("Add your OpenAI API key to `.streamlit/secrets.toml`:")
             st.sidebar.code('openai_api_key = "your_api_key_here"')
     else:
         st.sidebar.warning("OpenAI client not installed. Run: pip install openai")
 
     # Anthropic API Configuration
-    st.sidebar.header("🧠 Claude (Anthropic) Vision")
+    st.sidebar.header("Claude (Anthropic) Vision")
     if ANTHROPIC_AVAILABLE:
         if "anthropic_api_key" in st.secrets:
-            st.sidebar.success("✅ Anthropic API Key Configured")
+            st.sidebar.success("Anthropic API Key Configured")
             st.sidebar.info("Models: Claude 3.5 Sonnet, Claude 3 Haiku")
         else:
-            st.sidebar.warning("⚠️ Anthropic API Key Required")
+            st.sidebar.warning("Anthropic API Key Required")
             st.sidebar.info("Add your Anthropic API key to `.streamlit/secrets.toml`:")
             st.sidebar.code('anthropic_api_key = "your_api_key_here"')
     else:
         st.sidebar.warning("Anthropic client not installed. Run: pip install anthropic")
     
     # Document upload section
-    st.sidebar.header("📄 Upload Documents")
+    st.sidebar.header("Upload Documents")
     uploaded_files = st.sidebar.file_uploader(
         "Upload documentation files",
         type=['pdf', 'txt', 'html', 'htm', 'md'],
@@ -1159,8 +1443,8 @@ def main():
                     else:
                         st.error("❌ No documents were processed successfully.")
     
-    # Document statistics
-    st.sidebar.header("📊 Document Library")
+    # Document statistics (in sidebar) - OUTSIDE the upload conditional
+    st.sidebar.subheader("Document Library")
     total_docs = len(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine.documents)
     total_chunks = len(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine.chunks)
     total_images = len(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.memory_system.image_history)
@@ -1169,27 +1453,27 @@ def main():
     st.sidebar.metric("Text Chunks", total_chunks)
     st.sidebar.metric("Images Analyzed", total_images)
     
-    # ACE Metrics
-    st.sidebar.header("🧠 ACE Metrics")
+    # ACE Metrics (in sidebar)
+    st.sidebar.subheader("ACE Metrics")
     ace_metrics = st.session_state.vision_rag_system.get_ace_metrics()
     st.sidebar.metric("Knowledge Nodes", ace_metrics["knowledge_graph_size"])
     st.sidebar.metric("Relationships", ace_metrics["total_relationships"])
     st.sidebar.metric("Adaptations", ace_metrics["adaptation_count"])
     
-    # Document Refresh Recommendations
-    st.sidebar.header("📋 Documentation Needs Update")
+    # Document Refresh Recommendations (in sidebar)
+    st.sidebar.subheader("Documentation Needs Update")
     refresh_recs = st.session_state.vision_rag_system.get_document_refresh_recommendations()
     
     if refresh_recs:
         for rec in refresh_recs[:3]:  # Top 3
-            with st.sidebar.expander(f"🔴 {rec['topic'].upper()} ({rec['priority']})"):
+            with st.sidebar.expander(f"{rec['topic'].upper()} ({rec['priority']})"):
                 st.write(rec['reason'])
                 st.write(f"Action: {rec['suggested_action']}")
     else:
-        st.sidebar.success("✅ All documentation is up to date!")
+        st.sidebar.success("All documentation is up to date!")
     
     if total_docs > 0:
-        with st.sidebar.expander("📋 Document List"):
+        with st.sidebar.expander("Document List"):
             for i, doc in enumerate(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine.documents):
                 col1, col2 = st.columns([3, 1])
                 with col1:
@@ -1198,365 +1482,504 @@ def main():
                     st.write(f"Uploaded: {doc['upload_time'][:10]}")
                 with col2:
                     if doc['file_type'] in ['html', 'htm']:
-                        if st.button("👁️ View", key=f"view_{i}"):
+                        if st.button("View", key=f"view_{i}"):
                             st.session_state.selected_html_doc = doc
                     elif doc['file_type'] == 'pdf':
-                        if st.button("📄 Preview", key=f"preview_{i}"):
+                        if st.button("Preview", key=f"preview_{i}"):
                             st.session_state.selected_doc_for_analysis = doc
                 st.write("---")
     
-    # Main content area
-    tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs(["💬 Ask Questions", "👁️ Vision Analysis", "🧠 Knowledge Graph", "🧠 Memory & Context", "📄 Document Viewer", "🔄 Self-Learning", "⚙️ System Status", "🔍 ACE Insights"])
+    st.sidebar.divider()
     
-    with tab1:
-        st.header("Ask the Shifter Assistant")
-        
-        # Query input with integrated button
-        with st.form(key="query_form", clear_on_submit=False):
-            user_query = st.text_area(
-                "What do you need help with?",
-                placeholder="e.g., 'What should I do if the cooling system alarm goes off?' or 'How do I restart the data acquisition system?'\n\nPress Enter or click 'Get Help' to submit your question.",
-                height=120,
-                key="user_query_input"
-            )
-            
-            col1, col2 = st.columns([3, 1])
-            with col1:
-                use_memory = st.checkbox("Use conversation memory", value=True, help="Include previous conversations for better context")
-            with col2:
-                submitted = st.form_submit_button("🚀 Get Help", type="primary", use_container_width=True)
-            
-            if submitted and user_query.strip():
-                with st.spinner("🧠 ACE system learning and generating response..."):
-                    # Use ACE-enhanced response generation
-                    response, ace_metrics = st.session_state.vision_rag_system.process_query_with_ace(user_query, use_memory=use_memory)
-                    
-                    # Analyze query patterns for document refresh recommendations
-                    response_quality = ace_metrics.get('confidence', 0.5)
-                    st.session_state.vision_rag_system.analyze_query_patterns(user_query, response_quality)
-                    
-                    # Store the response in session state for conversational interface
-                    st.session_state.last_text_response = {
-                        'query': user_query,
-                        'response': response,
-                        'ace_metrics': ace_metrics
-                    }
-                    
-                    # Display response with better styling
-                    st.markdown("### 🧠 ACE-Enhanced Response")
-                    st.markdown(f'<div class="response-container">{response}</div>', unsafe_allow_html=True)
-                    
-                    # Show ACE metrics if learning occurred
-                    if ace_metrics["ace_applied"]:
-                        st.markdown("""
-                        <div class="evolution-indicator">
-                            <strong>🧠 ACE Learning Applied:</strong><br>
-                            • Knowledge graph updated<br>
-                            • Context refined<br>
-                            • System improved for future queries
-                        </div>
-                        """, unsafe_allow_html=True)
-                    
-                    # Show relevant documents
-                    search_results = st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine.search(user_query, k=3)
-                    if search_results:
-                        with st.expander("📚 Relevant Documentation"):
-                            for i, result in enumerate(search_results):
-                                st.write(f"**Source: {result['metadata']['filename']}** (Relevance: {result['score']:.3f})")
-                                st.write(result['content'][:300] + "..." if len(result['content']) > 300 else result['content'])
-                                st.write("---")
-        
-        # Text conversational interface (outside the form)
-        if 'last_text_response' in st.session_state:
-            st.markdown("---")
-            st.subheader("💬 Continue the Conversation")
-            
-            response_data = st.session_state.last_text_response
-            
-            # Feedback collection
-            col1, col2 = st.columns(2)
-            with col1:
-                st.markdown("**Was this response helpful?**")
-                helpful_rating = st.radio(
-                    "Rate the response:",
-                    ["Very Helpful (5)", "Helpful (4)", "Neutral (3)", "Not Helpful (2)", "Poor (1)"],
-                    key="text_rating"
-                )
-                rating = int(helpful_rating.split("(")[1].split(")")[0])
-            
-            with col2:
-                st.markdown("**Need clarification?**")
-                if st.button("🤔 Ask for clarification", key="clarify"):
-                    clarification_query = st.text_input(
-                        "What would you like me to clarify?",
-                        placeholder="e.g., 'Can you explain the restart procedure in more detail?'",
-                        key="clarify_input"
-                    )
-                    if clarification_query:
-                        with st.spinner("🧠 ACE system providing clarification..."):
-                            clarification_response, _ = st.session_state.vision_rag_system.process_query_with_ace(
-                                f"Clarification request: {clarification_query}", use_memory=True
-                            )
-                            st.markdown("**Clarification:**")
-                            st.markdown(f'<div class="response-container">{clarification_response}</div>', unsafe_allow_html=True)
-            
-            # Expert feedback
-            with st.expander("🔧 Expert Feedback (Optional)"):
-                expert_correction = st.text_area(
-                    "If you're an expert, provide corrections or improvements:",
-                    placeholder="e.g., 'The restart procedure should also include checking the cooling system first'",
-                    key="expert"
-                )
-                
-                improvement_suggestions = st.text_area(
-                    "Suggestions for improvement:",
-                    placeholder="e.g., 'Add more specific timing information'",
-                    key="improvement"
-                )
-                
-                if st.button("Submit Expert Feedback", key="submit_feedback"):
-                    if expert_correction or improvement_suggestions:
-                        # Collect feedback
-                        feedback_result = st.session_state.vision_rag_system.collect_feedback(
-                            query=response_data['query'],
-                            response=response_data['response'],
-                            user_rating=rating,
-                            expert_correction=expert_correction if expert_correction else None,
-                            improvement_suggestions=[improvement_suggestions] if improvement_suggestions else None
-                        )
-                        
-                        st.success("✅ Expert feedback collected! The system will learn from your input.")
-                        st.info(f"🧠 Learning result: {feedback_result['evolution_result']}")
-                        st.info(f"🔧 Adaptation actions: {', '.join(feedback_result['adaptation_actions'])}")
-            
-            # Follow-up questions
-            st.markdown("**💡 Follow-up Questions:**")
-            follow_up_questions = [
-                "Can you provide more details about the safety procedures?",
-                "What should I do if this doesn't work?",
-                "Are there any alternative solutions?",
-                "What are the warning signs to watch for?"
-            ]
-            
-            cols = st.columns(2)
-            for i, question in enumerate(follow_up_questions):
-                with cols[i % 2]:
-                    if st.button(f"❓ {question}", key=f"followup_{i}"):
-                        with st.spinner("🧠 ACE system answering follow-up..."):
-                            follow_up_response, _ = st.session_state.vision_rag_system.process_query_with_ace(
-                                question, use_memory=True
-                            )
-                            st.markdown(f"**Follow-up Answer:**")
-                            st.markdown(f'<div class="response-container">{follow_up_response}</div>', unsafe_allow_html=True)
-        
-        # Quick actions
-        st.markdown("### 🔥 Quick Actions")
-        quick_queries = [
-            "Emergency shutdown procedures",
-            "System restart checklist", 
-            "Contact information for on-call personnel",
-            "Daily inspection routine",
-            "Troubleshooting common alarms"
-        ]
-        
-        cols = st.columns(3)
-        for i, query in enumerate(quick_queries):
-            with cols[i % 3]:
-                if st.button(query, key=f"quick_{i}"):
-                    with st.spinner("🧠 ACE system learning..."):
-                        response, ace_metrics = st.session_state.vision_rag_system.process_query_with_ace(query)
-                        st.markdown(f"**{query}**")
-                        st.markdown(f'<div class="chat-message assistant-message">{response}</div>', unsafe_allow_html=True)
+    # Clear chat button (in sidebar)
+    if st.sidebar.button("Clear Chat", use_container_width=True):
+        st.session_state.messages = []
+        st.rerun()
     
-    with tab2:
-        st.header("👁️ Vision Analysis")
-        st.markdown("Upload images of equipment, error screens, diagrams, or any visual documentation for AI-powered analysis.")
-        
-        # Image upload
-        uploaded_image = st.file_uploader(
-            "Upload Image for Analysis",
-            type=['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'],
-            help="Supported formats: JPG, PNG, GIF, BMP, WebP (Max: 20MB)"
+    # System info (in sidebar)
+    st.sidebar.subheader("System Info")
+    st.sidebar.caption(f"Messages: {len(st.session_state.get('messages', []))}")
+    st.sidebar.caption(f"Documents: {total_docs}")
+    st.sidebar.caption("RAG System: Active")
+    
+    # Clear Knowledge Graph button - Separate from full reset
+    st.sidebar.markdown("---")
+    st.sidebar.markdown("### Clear Knowledge Graph")
+    st.sidebar.markdown("**Clear only the knowledge graph (keeps documents)**")
+    
+    # Initialize knowledge graph clear confirmation state
+    if "kg_clear_confirmed" not in st.session_state:
+        st.session_state.kg_clear_confirmed = False
+    
+    if not st.session_state.kg_clear_confirmed:
+        if st.sidebar.button("Clear Knowledge Graph Only", use_container_width=True, type="secondary"):
+            st.session_state.kg_clear_confirmed = True
+            st.rerun()
+    else:
+        st.sidebar.warning("Are you sure you want to delete the knowledge graph?")
+        kg_delete_confirmation = st.sidebar.text_input(
+            "Type 'CLEARKG' to confirm:",
+            key="kg_delete_confirmation_input",
+            placeholder="Type CLEARKG here"
         )
         
-        if uploaded_image:
-            # Process image
-            with st.spinner("Processing image..."):
+        col1, col2 = st.sidebar.columns(2)
+        with col1:
+            if st.sidebar.button("Confirm Clear KG", use_container_width=True, type="primary"):
+                if kg_delete_confirmation == "CLEARKG":
+                    # Clear ACE knowledge graph
+                    st.session_state.vision_rag_system.context_engine.knowledge_graph = {}
+                    st.session_state.vision_rag_system.context_engine.relationships = defaultdict(list)
+                    st.session_state.vision_rag_system.context_engine.feedback_history = []
+                    st.session_state.vision_rag_system.context_engine.learning_metrics = LearningMetrics()
+                    
+                    # Delete pickle files
+                    import glob
+                    for pkl_file in glob.glob("ace_knowledge_graph.pkl"):
+                        try:
+                            os.remove(pkl_file)
+                        except:
+                            pass
+                    for pkl_file in glob.glob("*ace*.pkl"):
+                        try:
+                            os.remove(pkl_file)
+                        except:
+                            pass
+                    
+                    st.session_state.kg_clear_confirmed = False
+                    st.sidebar.success("Knowledge graph cleared!")
+                    st.rerun()
+                else:
+                    st.sidebar.error("Incorrect confirmation text. Please type 'CLEARKG' exactly.")
+        
+        with col2:
+            if st.sidebar.button("Cancel", use_container_width=True, key="kg_cancel"):
+                st.session_state.kg_clear_confirmed = False
+                st.rerun()
+    
+    # Reset System button - At the bottom with confirmation (ALWAYS VISIBLE)
+    st.sidebar.markdown("---")
+    st.sidebar.markdown("### Reset System")
+    st.sidebar.markdown("**Danger Zone: Clear all documents, FAQs, and knowledge graph**")
+    
+    # Initialize confirmation state
+    if "reset_confirmed" not in st.session_state:
+        st.session_state.reset_confirmed = False
+    if "reset_delete_text" not in st.session_state:
+        st.session_state.reset_delete_text = ""
+    
+    # Step 1: Initial confirmation
+    if not st.session_state.reset_confirmed:
+        if st.sidebar.button("Clear All Documents, FAQs & Knowledge Graph", use_container_width=True, type="secondary"):
+            st.session_state.reset_confirmed = True
+            st.rerun()
+    else:
+        # Step 2: Ask for confirmation
+        st.sidebar.warning("Are you sure you want to delete ALL documents, FAQs, and knowledge graph?")
+        st.sidebar.markdown("**This action cannot be undone!**")
+        
+        # Step 3: Require typing PHYSICSDELETE
+        delete_confirmation = st.sidebar.text_input(
+            "Type 'PHYSICSDELETE' to confirm:",
+            key="delete_confirmation_input",
+            placeholder="Type PHYSICSDELETE here"
+        )
+        
+        col1, col2 = st.sidebar.columns(2)
+        with col1:
+            if st.sidebar.button("Confirm Delete", use_container_width=True, type="primary"):
+                if delete_confirmation == "PHYSICSDELETE":
+                    # Clear documents using the method
+                    if st.session_state.vision_rag_system.adaptive_pipeline.base_rag.clear_all_documents():
+                        # Also clear memory/conversation history
+                        st.session_state.vision_rag_system.adaptive_pipeline.base_rag.memory_system.conversation_history = []
+                        st.session_state.vision_rag_system.adaptive_pipeline.base_rag.memory_system.important_facts = []
+                        
+                        # Clear ACE knowledge graph
+                        st.session_state.vision_rag_system.context_engine.knowledge_graph = {}
+                        st.session_state.vision_rag_system.context_engine.relationships = defaultdict(list)
+                        st.session_state.vision_rag_system.context_engine.feedback_history = []
+                        st.session_state.vision_rag_system.context_engine.learning_metrics = LearningMetrics()
+                        
+                        # Clear chat messages
+                        st.session_state.messages = []
+                        st.session_state.reset_confirmed = False
+                        st.session_state.reset_delete_text = ""
+                        st.sidebar.success("All documents, FAQs, and knowledge graph cleared!")
+                        st.rerun()
+                else:
+                    st.sidebar.error("Incorrect confirmation text. Please type 'PHYSICSDELETE' exactly.")
+        
+        with col2:
+            if st.sidebar.button("Cancel", use_container_width=True):
+                st.session_state.reset_confirmed = False
+                st.session_state.reset_delete_text = ""
+                st.rerun()
+    
+    # Initialize chat history in session state
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+    
+    # Main content area - Combined Chat and Vision interface
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8 = st.tabs(["Chat", "About", "Knowledge Graph", "Memory", "Documents", "Learning", "Settings", "ACE"])
+    
+    with tab1:
+        # Model selector and refinement toggle at the top
+        col1, col2, col3 = st.columns([2, 1, 1])
+        with col1:
+            st.markdown("### Assistant")
+        with col2:
+            selected_model_chat = st.selectbox(
+                "Model",
+                options=list(all_models.keys()),
+                format_func=lambda x: all_models[x],
+                key="selected_model_chat",
+                label_visibility="collapsed"
+            )
+        
+        with col3:
+            col3a, col3b = st.columns(2)
+            with col3a:
+                enable_refinement = st.checkbox(
+                    "Response Refinement",
+                    value=st.session_state.get("enable_refinement", False),
+                    key="enable_refinement",
+                    help="Enable iterative response refinement using ACE framework"
+                )
+            with col3b:
+                enable_react = st.checkbox(
+                    "ReAct Query Refinement",
+                    value=st.session_state.get("enable_react", False),
+                    key="enable_react",
+                    help="Enable ReAct agent workflow: iterative query refinement through reasoning and retrieval"
+                )
+        
+        # Update session state
+        if selected_model_chat in st.session_state.vision_rag_system.adaptive_pipeline.base_rag.vision_models:
+            st.session_state.selected_vision_model = selected_model_chat
+        if selected_model_chat in st.session_state.vision_rag_system.adaptive_pipeline.base_rag.text_models:
+            st.session_state.selected_text_model = selected_model_chat
+        
+        # Image upload option (inline with chat)
+        uploaded_image = st.file_uploader(
+            "Upload image (optional)",
+            type=['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'],
+            help="Upload an image to analyze along with your message",
+            label_visibility="collapsed"
+        )
+        
+        # Display chat history
+        for message in st.session_state.messages:
+            role = message["role"]
+            content = message["content"]
+            
+            with st.chat_message(role):
+                st.markdown(content)
+                
+                # Show image if available
+                if "image" in message and message["image"]:
+                    st.image(message["image"], use_column_width=True)
+                
+                # Show sources if available
+                if "sources" in message and message["sources"]:
+                    with st.expander("Sources"):
+                        for source in message["sources"]:
+                            st.caption(f"• {source}")
+                
+                # Show ACE metrics if available
+                if "ace_metrics" in message and message["ace_metrics"].get("ace_applied"):
+                    st.caption("ACE learning applied")
+        
+        # Chat input at the bottom (ChatGPT-style)
+        if prompt := st.chat_input("Type your message here..."):
+            # Process image if uploaded
+            image_data = None
+            if uploaded_image:
                 image_data = st.session_state.vision_rag_system.adaptive_pipeline.base_rag.image_processor.process_image(uploaded_image)
             
+            # Add user message to chat history
+            user_message = {"role": "user", "content": prompt}
             if image_data:
-                st.success("✅ Image processed successfully!")
-                # Display image
-                st.markdown('<div class="image-container">', unsafe_allow_html=True)
-                col1, col2 = st.columns([2, 1])
+                user_message["image"] = uploaded_image
+            st.session_state.messages.append(user_message)
+            
+            # Display user message
+            with st.chat_message("user"):
+                st.markdown(prompt)
+                if image_data:
+                    st.image(uploaded_image, use_column_width=True)
+            
+            # Generate assistant response
+            with st.chat_message("assistant"):
+                use_memory = st.session_state.get("use_memory", True)
+                enable_refinement = st.session_state.get("enable_refinement", False)
+                enable_react = st.session_state.get("enable_react", False)
                 
-                with col1:
-                    st.image(uploaded_image, caption=f"Uploaded: {image_data['filename']}", use_column_width=True)
-                
-                with col2:
-                    st.markdown("**Image Info:**")
-                    st.write(f"📁 **File:** {image_data['filename']}")
-                    st.write(f"📏 **Size:** {image_data['size']:,} bytes")
-                    st.write(f"🖼️ **Dimensions:** {image_data['dimensions'][0]}×{image_data['dimensions'][1]}")
-                    st.write(f"🕒 **Uploaded:** {image_data['upload_time'][:16]}")
-                
-                st.markdown('</div>', unsafe_allow_html=True)
-            else:
-                st.error("❌ Failed to process image. Please try a different image.")
-        
-        # Vision analysis form (only show if image was processed successfully)
-        if uploaded_image and image_data:
-            with st.form(key="vision_form"):
-                vision_query = st.text_area(
-                    "What would you like to know about this image?",
-                    placeholder="e.g., 'What error is shown on this screen?' or 'Describe what you see and suggest next steps' or 'Is this equipment configuration correct?'",
-                    height=100
-                )
-                
-                col1, col2, col3 = st.columns([3, 1, 2])
-                with col1:
-                    use_vision_memory = st.checkbox("Use conversation memory", value=True, help="Include previous conversations for better context")
-                with col2:
-                    vision_submitted = st.form_submit_button("🔍 Analyze Image", type="primary", use_container_width=True)
-                with col3:
-                    default_submit = st.form_submit_button("📝 Describe what you see and suggest the next steps", use_container_width=True)
-                
-                if vision_submitted or default_submit:
-                    if default_submit and not vision_query.strip():
-                        query = "Describe what you see and suggest the next steps."
+                # Sequential RAG Agent: Iteratively refine query through reasoning and retrieval
+                sequential_contexts = None
+                if enable_react:
+                    print("🔵 [DEBUG] Streamlit: ReAct Query Refinement is ENABLED - Using Sequential RAG Agent")
+                    # Initialize sequential agent if not already initialized
+                    if "sequential_rag_agent" not in st.session_state:
+                        print("🔵 [DEBUG] Streamlit: Creating new SequentialRAGAgent instance")
+                        st.session_state.sequential_rag_agent = SequentialRAGAgent(
+                            search_engine=st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine,
+                            groq_client=st.session_state.vision_rag_system.adaptive_pipeline.base_rag.groq_client,
+                            model=st.session_state.get('selected_text_model', 'llama-3.1-8b-instant'),
+                            max_calls=5
+                        )
+                        print("🔵 [DEBUG] Streamlit: SequentialRAGAgent instance created and stored in session_state")
                     else:
-                        query = vision_query.strip() if vision_query.strip() else "Please analyze this image and describe what you see. Provide any relevant guidance or recommendations."
+                        print("🔵 [DEBUG] Streamlit: Using existing SequentialRAGAgent from session_state")
+                        # Update model if changed
+                        st.session_state.sequential_rag_agent.model = st.session_state.get('selected_text_model', 'llama-3.1-8b-instant')
+                        # Reset agent state for new query
+                        print("🔵 [DEBUG] Streamlit: Resetting SequentialRAGAgent state for new query")
+                        st.session_state.sequential_rag_agent.reset()
                     
-                    with st.spinner("🧠 ACE system analyzing image with vision AI..."):
-                        # Use ACE-enhanced vision analysis
-                        vision_response, ace_metrics = st.session_state.vision_rag_system.process_vision_query_with_ace(
-                            query, image_data, use_memory=use_vision_memory
-                        )
+                    # Run sequential agent
+                    print(f"🔵 [DEBUG] Streamlit: About to call sequential_rag_agent.run() with prompt: {prompt[:50]}...")
+                    with st.spinner("Sequential RAG Agent: Performing iterative search..."):
+                        sequential_result = st.session_state.sequential_rag_agent.run(prompt)
+                        print(f"🔵 [DEBUG] Streamlit: sequential_rag_agent.run() completed, result length: {len(sequential_result)}")
                         
-                        # Store the analysis in session state for conversational interface
-                        st.session_state.last_vision_analysis = {
-                            'query': query,
-                            'response': vision_response,
-                            'ace_metrics': ace_metrics,
-                            'image_data': image_data
-                        }
+                        # Store retrieved contexts for use in response generation
+                        sequential_contexts = st.session_state.sequential_rag_agent.contexts
                         
-                        # Display vision response
-                        st.markdown("### 👁️ ACE-Enhanced Vision Analysis")
-                        st.markdown(f'<div class="vision-response">{vision_response}</div>', unsafe_allow_html=True)
+                        # Extract the agent's analysis to enhance the prompt
+                        if "=== RAG Agent's Analysis ===" in sequential_result:
+                            parts = sequential_result.split("=== RAG Agent's Analysis ===")
+                            if len(parts) > 1:
+                                analysis_part = parts[1].split("=== Raw Contexts Retrieved ===")[0].strip()
+                                # Enhance prompt with agent's analysis
+                                prompt = f"{prompt}\n\n[Sequential search analysis: {analysis_part[:500]}]"
+                    
+                    # Display Sequential RAG Agent workflow
+                    with st.expander("Sequential RAG Agent Workflow", expanded=False):
+                        if st.session_state.sequential_rag_agent.reasoning_steps:
+                            for step in st.session_state.sequential_rag_agent.reasoning_steps:
+                                st.markdown(f"**{step['step']}: {step['action']}**")
+                                if step['action'] == "SEARCH":
+                                    st.caption(f"Query: {step.get('query', 'N/A')}")
+                                reasoning_preview = step['reasoning'][:300] + "..." if len(step['reasoning']) > 300 else step['reasoning']
+                                st.text(reasoning_preview)
+                                st.markdown("---")
                         
-                        # Show ACE learning indicators
-                        if ace_metrics["ace_applied"]:
-                            st.markdown("""
-                            <div class="evolution-indicator">
-                                <strong>🧠 ACE Vision Learning Applied:</strong><br>
-                                • Visual knowledge integrated<br>
-                                • Context enhanced with image data<br>
-                                • System improved for future vision queries
-                            </div>
-                            """, unsafe_allow_html=True)
-                        
-                        # Show relevant documents if any
-                        search_results = st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine.search(query, k=3)
-                        if search_results:
-                            with st.expander("📚 Relevant Documentation"):
-                                for i, result in enumerate(search_results):
-                                    st.write(f"**Source: {result['metadata']['filename']}** (Relevance: {result['score']:.3f})")
-                                    st.write(result['content'][:300] + "..." if len(result['content']) > 300 else result['content'])
-                                    st.write("---")
-        
-        # Vision conversational interface (outside the form)
-        if 'last_vision_analysis' in st.session_state:
-            st.markdown("---")
-            st.subheader("👁️ Vision Analysis Feedback")
-            
-            analysis = st.session_state.last_vision_analysis
-            
-            # Vision feedback collection
-            col1, col2 = st.columns(2)
-            with col1:
-                st.markdown("**Was the vision analysis accurate?**")
-                vision_rating = st.radio(
-                    "Rate the analysis:",
-                    ["Very Accurate (5)", "Accurate (4)", "Neutral (3)", "Inaccurate (2)", "Very Inaccurate (1)"],
-                    key="vision_rating"
-                )
-                vision_rating_num = int(vision_rating.split("(")[1].split(")")[0])
-            
-            with col2:
-                st.markdown("**Need more analysis?**")
-                if st.button("🔍 Analyze further", key="analyze_more"):
-                    further_analysis = st.text_input(
-                        "What specific aspect would you like me to analyze?",
-                        placeholder="e.g., 'Focus on the noisy cells in the bottom left'",
-                        key="further_analysis"
-                    )
-                    if further_analysis:
-                        with st.spinner("🧠 ACE system providing detailed analysis..."):
-                            detailed_response, _ = st.session_state.vision_rag_system.process_vision_query_with_ace(
-                                f"Detailed analysis request: {further_analysis}", analysis['image_data'], use_memory=True
-                            )
-                            st.markdown("**Detailed Analysis:**")
-                            st.markdown(f'<div class="vision-response">{detailed_response}</div>', unsafe_allow_html=True)
-            
-            # Expert vision feedback
-            with st.expander("🔧 Expert Vision Feedback (Optional)"):
-                vision_correction = st.text_area(
-                    "If you're an expert, provide corrections about the visual analysis:",
-                    placeholder="e.g., 'The system should focus on the 4 consecutive vertical cells pattern'",
-                    key="vision_expert"
-                )
+                        st.caption(f"Total RAG calls: {st.session_state.sequential_rag_agent.calls_made}")
+                        st.caption(f"Contexts retrieved: {len(st.session_state.sequential_rag_agent.contexts)}")
+                        st.caption(f"Duplicates removed: {st.session_state.sequential_rag_agent.duplicates_removed}")
                 
-                if st.button("Submit Vision Expert Feedback", key="submit_vision_feedback"):
-                    if vision_correction:
-                        # Collect vision feedback
-                        vision_feedback_result = st.session_state.vision_rag_system.collect_feedback(
-                            query=analysis['query'],
-                            response=analysis['response'],
-                            user_rating=vision_rating_num,
-                            expert_correction=vision_correction,
-                            improvement_suggestions=["Visual analysis improvement"]
-                        )
-                        
-                        st.success("✅ Vision expert feedback collected! The system will learn from your visual analysis expertise.")
-                        st.info(f"🧠 Learning result: {vision_feedback_result['evolution_result']}")
-                        st.info(f"🔧 Adaptation actions: {', '.join(vision_feedback_result['adaptation_actions'])}")
-            
-            # Vision-specific follow-up questions
-            st.markdown("**🔍 Vision Follow-up Questions:**")
-            vision_follow_up = [
-                "Can you identify the specific problem areas?",
-                "What equipment should I check first?",
-                "Are there any safety concerns visible?",
-                "What's the recommended action sequence?"
-            ]
-            
-            vision_cols = st.columns(2)
-            for i, question in enumerate(vision_follow_up):
-                with vision_cols[i % 2]:
-                    if st.button(f"👁️ {question}", key=f"vision_followup_{i}"):
-                        with st.spinner("🧠 ACE system analyzing follow-up..."):
-                            vision_follow_response, _ = st.session_state.vision_rag_system.process_vision_query_with_ace(
-                                question, analysis['image_data'], use_memory=True
+                if not enable_react:
+                    print("⚪ [DEBUG] Streamlit: ReAct Query Refinement is DISABLED - Skipping Sequential RAG Agent")
+                
+                if enable_refinement:
+                    # Agentic refinement mode - iterative improvement
+                    with st.spinner("Generating initial response..."):
+                        # Check if this is a vision query (has image)
+                        if image_data:
+                            initial_response, ace_metrics = st.session_state.vision_rag_system.process_vision_query_with_ace(
+                                prompt, image_data, use_memory=use_memory
                             )
-                            st.markdown(f"**Vision Follow-up Answer:**")
-                            st.markdown(f'<div class="vision-response">{vision_follow_response}</div>', unsafe_allow_html=True)
+                        else:
+                            initial_response, ace_metrics = st.session_state.vision_rag_system.process_query_with_ace(
+                                prompt, use_memory=use_memory
+                            )
+                    
+                    # Refine the response using ACE reflection
+                    with st.spinner("Refining response..."):
+                        refined_response = st.session_state.vision_rag_system.refine_response_with_ace(
+                            prompt, initial_response, ace_metrics, image_data=image_data if image_data else None
+                        )
+                    
+                    # Display refinement process
+                    with st.expander("Refinement Process", expanded=False):
+                        st.markdown("**Initial Response:**")
+                        st.caption(initial_response[:200] + "..." if len(initial_response) > 200 else initial_response)
+                        st.markdown("**Refined Response:**")
+                        st.caption(refined_response[:200] + "..." if len(refined_response) > 200 else refined_response)
+                    
+                    response = refined_response
+                else:
+                    # Standard mode - single pass
+                    with st.spinner("Thinking..."):
+                        # Check if this is a vision query (has image)
+                        if image_data:
+                            response, ace_metrics = st.session_state.vision_rag_system.process_vision_query_with_ace(
+                                prompt, image_data, use_memory=use_memory
+                            )
+                        else:
+                            response, ace_metrics = st.session_state.vision_rag_system.process_query_with_ace(
+                                prompt, use_memory=use_memory
+                            )
+                
+                # Analyze query patterns for document refresh recommendations
+                response_quality = ace_metrics.get('confidence', 0.5)
+                st.session_state.vision_rag_system.analyze_query_patterns(prompt, response_quality)
+                
+                # Get sources
+                search_results = st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine.search(prompt, k=3)
+                sources = [result['metadata']['filename'] for result in search_results] if search_results else []
+                
+                # Display response
+                st.markdown(response)
+                
+                # Show sources
+                if sources:
+                    with st.expander("Sources"):
+                        for source in sources:
+                            st.caption(f"• {source}")
+                
+                # Show ACE learning indicator
+                if ace_metrics.get("ace_applied"):
+                    st.caption("ACE learning applied")
+                
+                if enable_refinement:
+                    st.caption("Agentic refinement applied")
+            
+            # Add assistant response to chat history
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": response,
+                "sources": sources,
+                "ace_metrics": ace_metrics
+            })
+            
+            # Rerun to update the chat
+            st.rerun()
         
-        # Image history
-        st.markdown("### 📸 Recent Image Analyses")
-        image_history = st.session_state.vision_rag_system.adaptive_pipeline.base_rag.memory_system.image_history
+        # Welcome message (only show if no messages)
+        if len(st.session_state.messages) == 0:
+            st.info("Welcome! Upload documents in the sidebar to get started, or ask me a question. You can also upload images for analysis.")
+    
+    with tab2:
+        st.header("About")
+        st.markdown("""
+        Autonomous self-improving AI assistant for operational staff - Upload documentation and images, get instant, context-aware help with continuous learning
         
-        if image_history:
-            for i, analysis in enumerate(reversed(image_history[-5:])):  # Last 5 analyses
-                with st.expander(f"🖼️ {analysis['filename']} - {analysis['timestamp'][:16]}"):
-                    st.markdown(f"**Analysis:** {analysis['analysis']}")
-                    st.markdown(f"**Dimensions:** {analysis['image_metadata']['dimensions'][0]}×{analysis['image_metadata']['dimensions'][1]}")
-                    st.markdown(f"**Size:** {analysis['image_metadata']['size']:,} bytes")
-        else:
-            st.info("No image analyses yet. Upload an image above to get started!")
+        **ACE Framework**: Autonomous learning system that improves from every interaction  
+        
+        **Vision Capabilities**: Upload images of equipment, error screens, diagrams, and get AI-powered analysis  
+        
+        **Shared Document Library**: Uses same documents as your existing vision app
+        """)
+        
+        st.divider()
+        st.subheader("Export Data for Cursor")
+        st.markdown("Export RAG data to use in Cursor IDE")
+        
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            # Export chat history
+            if st.button("Export Chat History", use_container_width=True):
+                chat_data = {
+                    "messages": st.session_state.get("messages", []),
+                    "exported_at": datetime.now().isoformat(),
+                    "total_messages": len(st.session_state.get("messages", []))
+                }
+                chat_json = json.dumps(chat_data, indent=2, default=str)
+                st.download_button(
+                    label="Download Chat History (JSON)",
+                    data=chat_json,
+                    file_name=f"rag_chat_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                    mime="application/json",
+                    use_container_width=True
+                )
+                # Also copy to clipboard
+                st.code(chat_json[:500] + "..." if len(chat_json) > 500 else chat_json, language="json")
+        
+        with col2:
+            # Export knowledge graph
+            if st.button("Export Knowledge Graph", use_container_width=True):
+                kg_data = {
+                    "knowledge_graph": {
+                        k: {
+                            "id": v.id,
+                            "content": v.content,
+                            "category": v.category,
+                            "confidence": v.confidence,
+                            "source": v.source,
+                            "created_at": v.created_at.isoformat() if hasattr(v.created_at, 'isoformat') else str(v.created_at),
+                            "updated_at": v.updated_at.isoformat() if hasattr(v.updated_at, 'isoformat') else str(v.updated_at),
+                            "relationships": v.relationships
+                        }
+                        for k, v in st.session_state.vision_rag_system.context_engine.knowledge_graph.items()
+                    },
+                    "relationships": dict(st.session_state.vision_rag_system.context_engine.relationships),
+                    "exported_at": datetime.now().isoformat(),
+                    "total_nodes": len(st.session_state.vision_rag_system.context_engine.knowledge_graph)
+                }
+                kg_json = json.dumps(kg_data, indent=2, default=str)
+                st.download_button(
+                    label="Download Knowledge Graph (JSON)",
+                    data=kg_json,
+                    file_name=f"rag_knowledge_graph_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                    mime="application/json",
+                    use_container_width=True
+                )
+                st.caption(f"Exported {len(st.session_state.vision_rag_system.context_engine.knowledge_graph)} nodes")
+        
+        with col3:
+            # Export document summaries
+            if st.button("Export Document Summaries", use_container_width=True):
+                docs = st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine.documents
+                doc_summaries = {
+                    "documents": [
+                        {
+                            "filename": doc.get("filename", "unknown"),
+                            "file_type": doc.get("file_type", "unknown"),
+                            "word_count": doc.get("word_count", 0),
+                            "upload_time": doc.get("upload_time", ""),
+                            "content_preview": doc.get("content", "")[:500] + "..." if len(doc.get("content", "")) > 500 else doc.get("content", "")
+                        }
+                        for doc in docs
+                    ],
+                    "exported_at": datetime.now().isoformat(),
+                    "total_documents": len(docs),
+                    "total_chunks": len(st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine.chunks)
+                }
+                docs_json = json.dumps(doc_summaries, indent=2, default=str)
+                st.download_button(
+                    label="Download Document Summaries (JSON)",
+                    data=docs_json,
+                    file_name=f"rag_documents_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                    mime="application/json",
+                    use_container_width=True
+                )
+                st.caption(f"Exported {len(docs)} documents")
+        
+        st.divider()
+        st.subheader("Quick Copy for Cursor")
+        st.markdown("Copy formatted data directly to use in Cursor")
+        
+        # Recent conversation summary
+        if st.session_state.get("messages"):
+            recent_conversation = "\n".join([
+                f"{msg['role'].upper()}: {msg['content'][:200]}..." if len(msg['content']) > 200 else f"{msg['role'].upper()}: {msg['content']}"
+                for msg in st.session_state.messages[-5:]
+            ])
+            st.text_area(
+                "Recent Conversation (Last 5 messages)",
+                value=recent_conversation,
+                height=150,
+                help="Copy this to share context with Cursor"
+            )
+        
+        # Knowledge graph summary
+        kg_summary = f"""Knowledge Graph Summary:
+- Total Nodes: {len(st.session_state.vision_rag_system.context_engine.knowledge_graph)}
+- Total Relationships: {sum(len(rels) for rels in st.session_state.vision_rag_system.context_engine.relationships.values())}
+- Top Categories: {', '.join(set([node.category for node in st.session_state.vision_rag_system.context_engine.knowledge_graph.values()][:5]))}
+"""
+        st.text_area(
+            "Knowledge Graph Summary",
+            value=kg_summary,
+            height=100,
+            help="Copy this to share knowledge graph info with Cursor"
+        )
     
     with tab3:
-        st.header("🧠 Knowledge Graph Visualization")
+        st.header("Knowledge Graph Visualization")
         st.markdown("Explore the evolving knowledge graph that powers ACE's autonomous learning")
         
         # Knowledge graph stats
@@ -1577,7 +2000,7 @@ def main():
         
         # Knowledge graph nodes display
         if context_engine.knowledge_graph:
-            st.subheader("📊 Knowledge Nodes")
+            st.subheader("Knowledge Nodes")
             
             # Filter options
             col1, col2, col3 = st.columns(3)
@@ -1906,6 +2329,175 @@ def main():
                 st.session_state.vision_rag_system.load_search_index()
                 st.success("✅ Search index reloaded!")
     
+    with tab5:
+        st.header("📄 Document Index Viewer")
+        st.markdown("View what the RAG system has actually indexed from your documents")
+        
+        search_engine = st.session_state.vision_rag_system.adaptive_pipeline.base_rag.search_engine
+        
+        # Summary statistics
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric("Total Documents", len(search_engine.documents))
+        with col2:
+            st.metric("Total Chunks", len(search_engine.chunks))
+        with col3:
+            avg_chunks = len(search_engine.chunks) / len(search_engine.documents) if search_engine.documents else 0
+            st.metric("Avg Chunks/Doc", f"{avg_chunks:.1f}")
+        
+        st.divider()
+        
+        # Document selector
+        if search_engine.documents:
+            doc_options = [f"{i+1}. {doc['filename']} ({doc['file_type']})" for i, doc in enumerate(search_engine.documents)]
+            selected_doc_idx = st.selectbox(
+                "Select a document to view its indexed chunks:",
+                options=range(len(search_engine.documents)),
+                format_func=lambda x: doc_options[x],
+                key="doc_viewer_select"
+            )
+            
+            if selected_doc_idx is not None:
+                selected_doc = search_engine.documents[selected_doc_idx]
+                
+                # Document metadata
+                st.subheader(f"📄 {selected_doc['filename']}")
+                col1, col2, col3, col4 = st.columns(4)
+                with col1:
+                    st.metric("File Type", selected_doc['file_type'].upper())
+                with col2:
+                    st.metric("Word Count", selected_doc.get('word_count', 0))
+                with col3:
+                    st.metric("Size", f"{selected_doc.get('size', 0):,} bytes")
+                with col4:
+                    upload_time = selected_doc.get('upload_time', 'Unknown')
+                    if isinstance(upload_time, str) and len(upload_time) > 10:
+                        st.metric("Uploaded", upload_time[:10])
+                    else:
+                        st.metric("Uploaded", "Unknown")
+                
+                # Find all chunks for this document
+                doc_chunks = []
+                for i, metadata in enumerate(search_engine.chunk_metadata):
+                    if metadata['doc_id'] == selected_doc_idx:
+                        doc_chunks.append({
+                            'chunk_id': metadata['chunk_id'],
+                            'chunk_index': i,
+                            'content': search_engine.chunks[i],
+                            'metadata': metadata
+                        })
+                
+                st.divider()
+                st.subheader(f"📦 Indexed Chunks ({len(doc_chunks)} chunks)")
+                
+                if doc_chunks:
+                    # Chunk selector
+                    chunk_options = [f"Chunk {chunk['chunk_id']+1} ({len(chunk['content'])} chars)" for chunk in doc_chunks]
+                    selected_chunk_idx = st.selectbox(
+                        "Select a chunk to view:",
+                        options=range(len(doc_chunks)),
+                        format_func=lambda x: chunk_options[x],
+                        key="chunk_viewer_select"
+                    )
+                    
+                    if selected_chunk_idx is not None:
+                        selected_chunk = doc_chunks[selected_chunk_idx]
+                        
+                        # Display chunk content
+                        st.markdown("### Chunk Content")
+                        st.text_area(
+                            "Indexed Text:",
+                            selected_chunk['content'],
+                            height=300,
+                            disabled=True,
+                            key="chunk_content_display"
+                        )
+                        
+                        # Chunk metadata
+                        st.markdown("### Chunk Metadata")
+                        col1, col2 = st.columns(2)
+                        with col1:
+                            st.write(f"**Chunk ID:** {selected_chunk['chunk_id']}")
+                            st.write(f"**Chunk Index:** {selected_chunk['chunk_index']}")
+                            st.write(f"**Length:** {len(selected_chunk['content'])} characters")
+                            st.write(f"**Word Count:** {len(selected_chunk['content'].split())} words")
+                        with col2:
+                            st.write(f"**Source File:** {selected_chunk['metadata']['filename']}")
+                            st.write(f"**File Type:** {selected_chunk['metadata']['file_type']}")
+                            st.write(f"**Document ID:** {selected_chunk['metadata']['doc_id']}")
+                        
+                        # Show chunk in context (previous and next chunks)
+                        st.divider()
+                        st.markdown("### Context (Adjacent Chunks)")
+                        
+                        if selected_chunk_idx > 0:
+                            prev_chunk = doc_chunks[selected_chunk_idx - 1]
+                            with st.expander(f"← Previous Chunk {prev_chunk['chunk_id']+1}"):
+                                st.text(prev_chunk['content'][:500] + "..." if len(prev_chunk['content']) > 500 else prev_chunk['content'])
+                        
+                        if selected_chunk_idx < len(doc_chunks) - 1:
+                            next_chunk = doc_chunks[selected_chunk_idx + 1]
+                            with st.expander(f"Next Chunk {next_chunk['chunk_id']+1} →"):
+                                st.text(next_chunk['content'][:500] + "..." if len(next_chunk['content']) > 500 else next_chunk['content'])
+                    
+                    # Show all chunks in expandable sections
+                    st.divider()
+                    st.markdown("### All Chunks (Expandable View)")
+                    
+                    for i, chunk in enumerate(doc_chunks):
+                        with st.expander(f"Chunk {chunk['chunk_id']+1} - {len(chunk['content'])} chars - {len(chunk['content'].split())} words"):
+                            st.text(chunk['content'])
+                            st.caption(f"Chunk Index: {chunk['chunk_index']} | Document ID: {chunk['metadata']['doc_id']}")
+                else:
+                    st.warning("No chunks found for this document. The document may not have been processed yet.")
+        else:
+            st.info("No documents have been indexed yet. Upload documents in the sidebar to get started.")
+        
+        # Export indexed data
+        st.divider()
+        st.subheader("Export Indexed Data")
+        
+        if st.button("Export All Indexed Chunks (JSON)", use_container_width=True):
+            indexed_data = {
+                "documents": [
+                    {
+                        "doc_id": i,
+                        "filename": doc['filename'],
+                        "file_type": doc['file_type'],
+                        "word_count": doc.get('word_count', 0),
+                        "size": doc.get('size', 0),
+                        "upload_time": doc.get('upload_time', ''),
+                        "chunks": [
+                            {
+                                "chunk_id": metadata['chunk_id'],
+                                "chunk_index": j,
+                                "content": search_engine.chunks[j],
+                                "length": len(search_engine.chunks[j]),
+                                "word_count": len(search_engine.chunks[j].split())
+                            }
+                            for j, metadata in enumerate(search_engine.chunk_metadata)
+                            if metadata['doc_id'] == i
+                        ]
+                    }
+                    for i, doc in enumerate(search_engine.documents)
+                ],
+                "exported_at": datetime.now().isoformat(),
+                "total_documents": len(search_engine.documents),
+                "total_chunks": len(search_engine.chunks)
+            }
+            
+            indexed_json = json.dumps(indexed_data, indent=2, default=str)
+            st.download_button(
+                label="Download Indexed Data (JSON)",
+                data=indexed_json,
+                file_name=f"rag_indexed_content_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
+                mime="application/json",
+                use_container_width=True
+            )
+            
+            # Show preview
+            st.code(indexed_json[:1000] + "..." if len(indexed_json) > 1000 else indexed_json, language="json")
+    
     with tab6:
         st.header("📄 Document Viewer & Improvement Suggestions")
         
@@ -2037,7 +2629,7 @@ def main():
             st.success("Document selection cleared!")
     
     with tab8:
-        st.header("🔍 ACE Insights - Generator-Reflector-Curator Pipeline")
+        st.header("ACE Insights - Generator-Reflector-Curator Pipeline")
         st.markdown("**See how the ACE framework reasons, reflects, and curates knowledge in real-time**")
         
         # ACE Pipeline Demo

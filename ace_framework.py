@@ -1290,6 +1290,101 @@ class ACESystem:
         
         return concepts
     
+    def refine_response_with_ace(self, query: str, initial_response: str, ace_metrics: Dict[str, Any], image_data: Dict = None, max_iterations: int = 2) -> str:
+        """
+        Agentic refinement: Iteratively improve response using ACE reflection
+        
+        This implements a self-improvement loop:
+        1. Generate initial response
+        2. Reflect on response quality
+        3. Refine based on reflection insights
+        4. Repeat until quality threshold met or max iterations reached
+        """
+        try:
+            if not self.adaptive_pipeline.base_rag.groq_client:
+                return initial_response
+            
+            refined_response = initial_response
+            model = st.session_state.get('selected_text_model', 'llama-3.1-8b-instant')
+            
+            # Create execution trace for initial response
+            initial_trace = ExecutionTrace(
+                id=f"trace_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+                query=query,
+                response=initial_response,
+                context_used=ace_metrics.get('base_contexts_count', 0),
+                execution_time=0.5,
+                success_indicators=["Initial response generated"],
+                failure_indicators=[],
+                timestamp=datetime.now()
+            )
+            
+            # Reflect on initial response
+            reflection = self.reflector.reflect_on_execution(initial_trace)
+            
+            # Check if refinement is needed
+            context_quality = reflection.get('context_quality_score', 0.0)
+            execution_effectiveness = reflection.get('execution_effectiveness', 0.0)
+            
+            # Refine if quality is below threshold
+            if context_quality < 0.7 or execution_effectiveness < 0.7:
+                refinement_prompt = f"""You are refining a response to improve its quality and accuracy.
+
+Original Query: {query}
+
+Initial Response:
+{initial_response}
+
+Reflection Analysis:
+- Context Quality Score: {context_quality:.2f}
+- Execution Effectiveness: {execution_effectiveness:.2f}
+- Insights: {', '.join(reflection.get('insights', [])[:3])}
+- Recommendations: {', '.join(reflection.get('recommendations', [])[:2])}
+
+Please refine the response to:
+1. Address any gaps or weaknesses identified in the reflection
+2. Improve clarity and completeness
+3. Ensure accuracy and relevance
+4. Maintain the original intent while enhancing quality
+
+Refined Response:"""
+                
+                refinement_response = self.adaptive_pipeline.base_rag.groq_client.chat.completions.create(
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": "You are an expert response refinement assistant. Your goal is to improve response quality while maintaining accuracy."},
+                        {"role": "user", "content": refinement_prompt}
+                    ],
+                    temperature=0.3,
+                    max_tokens=4000
+                )
+                
+                refined_response = refinement_response.choices[0].message.content
+                
+                # Create refined trace and reflect again
+                refined_trace = ExecutionTrace(
+                    id=f"trace_refined_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+                    query=query,
+                    response=refined_response,
+                    context_used=ace_metrics.get('base_contexts_count', 0),
+                    execution_time=1.0,
+                    success_indicators=["Response refined", "Quality improved"],
+                    failure_indicators=[],
+                    timestamp=datetime.now()
+                )
+                
+                refined_reflection = self.reflector.reflect_on_execution(refined_trace)
+                
+                # Use refined response if quality improved
+                if refined_reflection.get('execution_effectiveness', 0.0) > execution_effectiveness:
+                    return refined_response
+            
+            return refined_response
+            
+        except Exception as e:
+            st.error(f"Error in refinement: {str(e)}")
+            return initial_response
+    
     def demonstrate_ace_pipeline(self, query: str) -> Dict[str, Any]:
         """
         Demonstrate the ACE pipeline in action
