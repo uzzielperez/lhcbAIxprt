@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Shifter Assistant — Landing</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0e1117;
+      color: #fafafa;
+      padding: 32px 40px 48px;
+      min-height: 100vh;
+    }
+    h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 20px; }
+    .nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 28px; }
+    .nav button {
+      border: none; border-radius: 8px; padding: 10px 12px;
+      font-size: 0.95rem; font-weight: 600; cursor: default;
+    }
+    .b1 { background: linear-gradient(135deg, #34d399, #10b981); color: #042f1a; }
+    .b2 { background: linear-gradient(135deg, #38bdf8, #0ea5e9); color: #082f49; }
+    .b3 { background: #475569; color: #f1f5f9; }
+    .b4 { background: #334155; color: #cbd5e1; }
+    .chat { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 24px; }
+    .avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: #10b981; display: flex; align-items: center; justify-content: center;
+      font-size: 0.85rem; flex-shrink: 0;
+    }
+    .bubble {
+      background: #1a1f2e; border: 1px solid #2d3748;
+      border-radius: 12px; padding: 14px 16px; max-width: 520px;
+      color: #e2e8f0; font-size: 0.95rem; line-height: 1.5;
+    }
+    .input {
+      border: 1px solid #3d4556; border-radius: 14px;
+      padding: 18px 20px; color: #94a3b8; font-size: 1.05rem;
+      background: #161b26; min-height: 88px;
+    }
+    .hint { color: #64748b; font-size: 0.75rem; margin-top: 24px; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>Shifter Assistant</h1>
+  <div class="nav">
+    <button class="b1">🚀 Start</button>
+    <button class="b2">✅ Checklist</button>
+    <button class="b3">❓ FAQ</button>
+    <button class="b4">📄 Wiki</button>
+  </div>
+  <div class="chat">
+    <div class="avatar">🤖</div>
+    <div class="bubble">Ask me about <strong>PLUME</strong> or <strong>CALO</strong> — or tap a button above.</div>
+  </div>
+  <div class="input">What do you need help with?</div>
+  <p class="hint">Screenshot: landing page · personal tool, not official LHCb/CERN</p>
+</body>
+</html>

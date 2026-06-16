@@ -1,0 +1,632 @@
+[
+  {
+    "id": "expert_03b1d1e5",
+    "content": "When 4 consecutive vertical cells turn noisy like the examples below, restart the affected system (ECAL or HCAL), or only the specific board if you can find it without losing too much time of data tak...",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 5,
+    "relationship_count": 0,
+    "created_at": "2025-10-14T18:00:28.952238",
+    "relationships": []
+  },
+  {
+    "id": "visual_image_metadata_fa813572",
+    "content": "Image file: 4-cellsProblem.png",
+    "category": "visual_knowledge",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-14T19:09:07.978137",
+    "relationships": []
+  },
+  {
+    "id": "visual_image_properties_a0f25dc3",
+    "content": "Image dimensions: 1024x793",
+    "category": "visual_knowledge",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-14T19:09:07.978168",
+    "relationships": []
+  },
+  {
+    "id": "expert_08c64b3d",
+    "content": "Give the link to the Problem DB and suggest whether this is ECAL or HCAL and what frontend board",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-14T19:10:01.698243",
+    "relationships": []
+  },
+  {
+    "id": "expert_1eadbefd",
+    "content": "Give steps on how to identifiy the specific board and give the link to ProblemDB : https://lbproblems.cern.ch/problemdb/",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 2,
+    "relationship_count": 0,
+    "created_at": "2025-10-14T19:12:48.832370",
+    "relationships": []
+  },
+  {
+    "id": "expert_ddbf3531",
+    "content": "When 4 consecutive vertical cells turn noisy, restart the affected system",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T12:15:46.936310",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_d0786dd9",
+    "content": "How do I restart the data acquisition system?",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:08:34.412008",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_b1812b69",
+    "content": "To restart the data acquisition system, you can follow these steps:\n\n1",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:08:34.412144",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_1bae62dd",
+    "content": "Check the status of the OPC server managing the communication between the Agilent Power Supplies and WinCC",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:08:34.412257",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_a26444ad",
+    "content": "If it's stuck in ERROR, you can try to restart it.\n2",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:08:34.412377",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_9f740fed",
+    "content": "Open the panel in the PLDCSMV project (first login on pldcs01) to check the communication status",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:08:34.412513",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_26a9aa28",
+    "content": "If everything goes well, the communication should be restored.\n3",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:08:34.412662",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_bc9a7de7",
+    "content": "If the communication is restored, you'll need to manually set the default values for the LED voltages on the Agilent Power Supplies (PS2 and PS3)",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 2,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:08:34.412836",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_58532a00",
+    "content": "You can do this by:\n   - Opening a browser on a ui machine\n   - Going to the following URLs:\n     - http://10.128.159.21/FrontPanel.asp (PS2)\n     - http://10.128.159.22/FrontPanel.asp (PS3)\n   - Clic...",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 2,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:08:34.413106",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_3f87a237",
+    "content": "To contact on-call personnel, you can refer to the following information:\n\n1",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:09:13.023772",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_495096a7",
+    "content": "The CALO Piquet Instructions document mentions that as CALO piquet, you will receive the official phone number ( +41754111822, PIN 4792) during the 9:30 am run meeting on Tuesday morning.\n2",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:09:13.024227",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_4e90001e",
+    "content": "The document also lists the contact information for experts in case you need to discuss specific issues:\n   - Joan Mauricio Ferre (79792) for HV, PS, Operation\n   - Yuri Guz (165718) for HV, PS, Opera...",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:09:13.024571",
+    "relationships": []
+  },
+  {
+    "id": "expert_0d494c4e",
+    "content": "The system does not address the 4 cells problem as shown in the documentation. Shifter should restart relevant ECAL/HCAL board. Also help the shifter find the relevant board.",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-15T18:11:14.289634",
+    "relationships": []
+  },
+  {
+    "id": "expert_27ae249d",
+    "content": "Good troubleshooting steps",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T17:39:39.363644",
+    "relationships": []
+  },
+  {
+    "id": "expert_0a337dc9",
+    "content": "Could be more detailed",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T17:39:39.364584",
+    "relationships": []
+  },
+  {
+    "id": "visual_image_metadata_13e40e6d",
+    "content": "Image file: 4-cellsProblemB.png",
+    "category": "visual_knowledge",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T17:53:01.451559",
+    "relationships": []
+  },
+  {
+    "id": "visual_image_properties_bf650e76",
+    "content": "Image dimensions: 730x596",
+    "category": "visual_knowledge",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T17:53:01.451813",
+    "relationships": []
+  },
+  {
+    "id": "expert_b461b984",
+    "content": "Add the Problem DQ link and help the user find the correct ECAL/ HCAL board to restart. ",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T17:53:49.117312",
+    "relationships": []
+  },
+  {
+    "id": "suggestion_b8e08082",
+    "content": "Visual analysis improvement",
+    "category": "improvement_suggestion",
+    "confidence": 0.8,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:36:11.046958",
+    "relationships": []
+  },
+  {
+    "id": "expert_0c698441",
+    "content": "Add the Problem DQ link (https://lbproblems.cern.ch/problemdb/) and help the user find the correct ECAL/ HCAL board to restart. The correct response should include: \" When 4 consecutive vertical cells...",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 3,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:06:29.344231",
+    "relationships": []
+  },
+  {
+    "id": "expert_f0960d13",
+    "content": " When 4 consecutive vertical cells turn noisy like the on the examples bellow, restart the affected system (ECAL or HCAL), or only the especific board if you can find it without losing too much time o...",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 3,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:09:51.226905",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_1cea4ca5",
+    "content": "Comprehensive response pattern: Based on context: 4-cells problem: 4 consecutive vertical cells showing noise patterns, ECAL detecto... | Efficient execution pattern: 0.00s",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.071313",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_c8304b3c",
+    "content": "Query concept insight: 4-cells handling",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.071495",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_1e944a06",
+    "content": "4-cells problem insight: Monitor for consecutive vertical cell patterns",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.071665",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_1356f22f",
+    "content": "Based on context: 4-cells problem: 4 consecutive vertical cells showing noise patterns, ECAL detector monitoring requires checking cell patterns, here's the answer to: What is the 4-cells problem?\n\nEx...",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.071969",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_c2bab9c2",
+    "content": "Report on the ProblemDQ with the affected run/s",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.072256",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_cc8c0a05",
+    "content": "| When 4 consecutive vertical cells turn noisy, restart the affected system | The system does not address the 4 cells problem as shown in the documentation",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.072839",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_9f3225f8",
+    "content": "Shifter should restart relevant ECAL/HCAL board",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.073458",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_5f261938",
+    "content": "Also help the shifter find the relevant board",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.074061",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_03041b93",
+    "content": "| Add the Problem DQ link (https://lbproblems.cern.ch/problemdb/) and help the user find the correct ECAL/ HCAL board to restart",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.074368",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_1ca67ff1",
+    "content": "The correct response should include: \" When 4 consecutive vertical cells turn noisy like the on the examples bellow, restart the affected system (ECAL or HCAL), or only the especific board if you can ...",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.074695",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_9d2a34b7",
+    "content": "Shifter should report to ProblemDB (https://lbproblems.cern.ch/problemdb/) - please include the link",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.075264",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_1405dbd1",
+    "content": "Also help the user find the correct or specific board if possible.. Also help the user find the correct or specific board if possible",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:44.075636",
+    "relationships": []
+  },
+  {
+    "id": "expert_c89d7384",
+    "content": "When 4 consecutive vertical cells turn noisy, restart the affected system (ECAL or HCAL), or only the specific board if you can find it without losing too much time of data taking with this problem. S...",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:58.037591",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_0670927f",
+    "content": "| When 4 consecutive vertical cells turn noisy, restart the affected system (ECAL or HCAL), or only the specific board if you can find it without losing too much time of data taking with this problem",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:11:58.036986",
+    "relationships": []
+  },
+  {
+    "id": "expert_d025dc74",
+    "content": "The documentation says  \"When 4 consecutive vertical cells turn noisy like the on the examples bellow, restart the affected system (ECAL or HCAL), or only the especific board if you can find it withou...",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 1,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:15:05.081192",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_9205af4b",
+    "content": "Comprehensive response pattern: ### Description\nThe image displays a 2D histogram representing the weighted position of ADC (Analog-...",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:17:36.947855",
+    "relationships": []
+  },
+  {
+    "id": "expert_cb8f10b1",
+    "content": " When 4 consecutive vertical cells turn noisy like the on the examples bellow, restart the affected system (ECAL or HCAL), or only the especific board if you can find it without losing too much time o...",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:19:54.638329",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_915d3e76",
+    "content": "Comprehensive response pattern: Based on the provided documentation, the question asked is about contact information for on-call per... | Efficient execution pattern: 1.47s",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:12.692804",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_46c39dcc",
+    "content": "Based on the provided documentation, the question asked is about contact information for on-call personnel",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:12.693296",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_0400fb03",
+    "content": "The documentation provides the following information:\n\n- The CALO piquet is responsible for reporting to the run meeting in Till Moritz Karbach Room of Point8: 3862/1-001 (run meeting indico) and atte...",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:12.693751",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_99a53fdb",
+    "content": "To find the contact information for on-call personnel, I suggest checking the following resources:\n\n- The CALO piquet instructions page: https://lbtwiki.cern.ch/bin/view/CALO/CaloPiquetInstructions\n- ...",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:12.694235",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_3f44806d",
+    "content": "Comprehensive response pattern: To restart the data acquisition system, you can try to restart the OPC server managing the communica... | Efficient execution pattern: 0.88s",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:40.135932",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_1fe4b771",
+    "content": "Query concept insight: restart handling",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:40.136895",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_e1bfac4b",
+    "content": "To restart the data acquisition system, you can try to restart the OPC server managing the communication between the Agilent Power Supplies and WinCC",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:40.138676",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_32dab8a2",
+    "content": "To do so, follow these steps:\n\n1",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:40.139389",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_fbbb3803",
+    "content": "Open the panel in the PLDCSMV project (first login on pldcs01) where you should see the communication.\n2",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:40.139873",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_96b3193c",
+    "content": "If everything goes well, you should see that the communication is restored.\n\nHowever, the provided documentation does not explicitly mention restarting the data acquisition system",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:40.140370",
+    "relationships": []
+  },
+  {
+    "id": "extracted_concept_fc4db3d4",
+    "content": "It only mentions restarting the OPC server, which might not be sufficient to restart the entire data acquisition system.\n\nIf you are experiencing issues with the data acquisition system, I would recom...",
+    "category": "extracted_concept",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:29:40.140921",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_94d57aae",
+    "content": "Comprehensive response pattern: ### Description of the Image\nThe image appears to be a heatmap or density plot representing the \"ECA...",
+    "category": "ace_add",
+    "confidence": 0.8,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:30:20.140028",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_17c58d87",
+    "content": "Failure pattern: slow_vision_execution | Context insufficiency pattern: Insufficient context provided",
+    "category": "ace_add",
+    "confidence": 0.7,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:30:20.140525",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_274acf82",
+    "content": "Performance insight: Complex queries may require extended processing time",
+    "category": "ace_add",
+    "confidence": 0.75,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:30:20.140900",
+    "relationships": []
+  },
+  {
+    "id": "expert_9cf855cd",
+    "content": "This is a CALO Problem. Look at the CALO FAQs. When 4 consecutive vertical cells turn noisy like the on the examples bellow, restart the affected system (ECAL or HCAL), or only the especific board if ...",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:33:35.138002",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_3f785fde",
+    "content": "Comprehensive response pattern: ### Description of the Image\nThe image is a heatmap displaying the \"ECAL ADC weighted position\" for ...",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:33:23.538910",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_6087c185",
+    "content": "Comprehensive response pattern: ### Description:\nThe image appears to be a heatmap representing the \"ECAL ADC weighted position\" for...",
+    "category": "ace_add",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:35:49.757325",
+    "relationships": []
+  },
+  {
+    "id": "expert_472fce16",
+    "content": " When 4 consecutive vertical cells turn noisy like the on the examples bellow, restart the affected system (ECAL or HCAL), or only the especific board if you can find it without losing too much time o...",
+    "category": "expert_knowledge",
+    "confidence": 1.0,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:36:16.868264",
+    "relationships": []
+  },
+  {
+    "id": "ace_add_9cc4e376",
+    "content": "Comprehensive response pattern: ### Description of the Image\nThe image appears to be a heatmap or histogram representing the \"ECAL A...",
+    "category": "ace_add",
+    "confidence": 0.9500000000000001,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:43:03.180304",
+    "relationships": []
+  },
+  {
+    "id": "expert_8251b51f",
+    "content": "When the LLM gives out this: ### Description of the Image The image appears to be a heatmap or histogram representing the \"ECAL ADC weighted position\" for a specific run (Run = 300255). The axes are l...",
+    "category": "expert_knowledge",
+    "confidence": 0.95,
+    "usage_count": 0,
+    "relationship_count": 0,
+    "created_at": "2025-10-16T18:44:29.579649",
+    "relationships": []
+  }
+]

@@ -1,0 +1,20 @@
+# Requirements for Optimized Hybrid Agent
+# Install with: pip install -r requirements_optimized_agent.txt
+
+# Core dependencies
+PyYAML>=6.0
+nest-asyncio>=1.5.0
+
+# LangChain dependencies
+langchain>=0.1.0
+langchain-openai>=0.1.0
+langchain-core>=0.1.0
+langgraph>=0.1.0
+
+# GraphRAG dependencies (if using GraphRAG)
+# Note: Install graphrag separately if needed
+# graphrag>=0.1.0
+
+# Quick install command:
+# pip install PyYAML nest-asyncio langchain langchain-openai langchain-core langgraph
+

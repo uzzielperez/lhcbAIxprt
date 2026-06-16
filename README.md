@@ -1,265 +1,214 @@
-# 🔧 LHCb AI Expert - Shifter Assistant RAG System
+# Shifter Assistant
 
-An intelligent RAG (Retrieval-Augmented Generation) system designed to assist LHCb shifters with real-time, context-aware help based on uploaded documentation and procedures.
+A minimalist, ChatGPT-style assistant for **PLUME** and **CALO** piquets. Ask questions in plain
+language instead of scrolling through TWiki pages, e-logs, and procedures.
 
-The noob (in this case me!) can do the following: 
-- **Upload twiki html files and some relevant e-logs** and process the documents
-- With the processed documents, the shifter can quickly retrieve the relevant answers to their questions and save time scouring through documents. So far, only the "CALO/PLUME documents have been tried. 
-
-Sample questions: 
-- Tell me the PLUME Piquet checklist
-- How to solve the 4 vertical cells problem?
-- How do I restart either the ECAL or the HCAL system?
-- Give me the numbers of the CALO and PLUME experts
-
-OK! Now just need to stress test this. 
-
-## 🧠 Agentic Context Engineering (ACE) Framework
-
-Shift operations at CERN's LHCb experiment are challenged by vast, dynamically evolving documentation, which hinders rapid information access for novice shifters and risks operational errors. We introduce **Agentic Context Engineering (ACE)**, a novel framework that enables large language models (LLMs) to autonomously self-improve by iteratively evolving contextual knowledge and refining their Retrieval-Augmented Generation (RAG) pipelines. 
-
-Leveraging open-source models like LLaMA 3.x hosted on Groq for efficient inference, ACE dynamically retrieves, summarizes, and updates shift documentation based on real-time human expert feedback. A multimodal extension, powered by GPT-4o, incorporates vision capabilities to analyze plots, dashboards, and visual data for enhanced reasoning.
-
-Through this integration of agentic context evolution and adaptive RAG mechanisms, ACE delivers a reliable, trustworthy AI assistant that continuously adapts to LHCb's operational needs, accelerating decision-making, reducing training overhead, and improving overall experiment reliability. Future evaluations will assess its impact on shift efficiency and error rates in live deployments.
-
-## ✨ Features
-
-### 📚 **Document Processing**
-- **Multi-format support**: PDF, HTML, TXT, Markdown files
-- **Smart encoding detection**: Handles international characters and legacy file formats
-- **Automatic text extraction**: Clean text extraction from various document formats
-- **Intelligent chunking**: Optimized text segmentation for better retrieval
-
-### 🔍 **Advanced Search & RAG**
-- **Text-based search**: Fast, reliable keyword-based document retrieval
-- **Context-aware responses**: LLM responses enriched with relevant documentation
-- **Source attribution**: Track which documents provided the information
-- **Real-time processing**: Instant responses to shifter questions
-
-### 🧠 **Memory System**
-- **Conversation history**: Remembers previous interactions for better context
-- **Important facts storage**: Manual addition of critical information
-- **Session context**: Maintains context within conversation sessions
-- **Smart retrieval**: Uses conversation history to improve responses
-
-### 🎯 **Shifter-Specific Features**
-- **Quick actions**: Pre-defined common queries for fast access
-- **Emergency procedures**: Prioritized access to critical information
-- **Step-by-step guidance**: Clear, actionable instructions
-- **Safety focus**: Highlights important safety considerations
-
-## 🚀 Setup Instructions
-
-### 1. **Install Dependencies**
-
-First, install the required packages using conda (recommended for compatibility):
-
-```bash
-# Core dependencies
-conda install -c conda-forge streamlit groq pandas numpy pypdf2 beautifulsoup4 -y
-
-# Additional packages via pip if needed
-pip install groq
-```
-
-**Alternative using pip:**
-```bash
-pip install -r requirements_rag.txt
-```
-
-### 2. **Configure Groq API**
-
-1. Get your API key from [Groq Console](https://console.groq.com/keys)
-2. Create/edit `.streamlit/secrets.toml`:
-
-```toml
-# .streamlit/secrets.toml
-groq_api_key = "gsk_your_actual_groq_api_key_here"
-```
-
-⚠️ **Important**: Replace `"gsk_your_actual_groq_api_key_here"` with your actual Groq API key.
-
-### 3. **Test Your Setup**
-
-Run the diagnostic script to verify everything is working:
-
-```bash
-python test_rag_setup_simple.py
-```
-
-Expected output:
-```
-✅ Core modules: 12/12 working
-✅ FAISS - OK
-✅ Groq API connection successful
-```
-
-### 4. **Start the Application**
-
-```bash
-streamlit run shifter_rag_app_simple.py
-```
-
-The application will be available at: **http://localhost:8501**
-
-## 📖 Usage Guide
-
-### **Document Management**
-1. **Upload Documents**: Use the sidebar to upload PDF, HTML, TXT, or Markdown files
-2. **Process Documents**: Click "Process Documents" to add them to the knowledge base
-3. **View Library**: Check document statistics and uploaded files in the sidebar
-
-### **Asking Questions**
-1. **Natural Language**: Ask questions in plain English:
-   - "What should I check during my shift?"
-   - "How do I handle a detector alarm?"
-   - "What are the emergency procedures?"
-
-2. **Quick Actions**: Use pre-defined buttons for common queries
-3. **Memory Context**: Enable conversation memory for better context (recommended)
-4. **Enter Key**: Press Enter or click "Get Help" to submit questions
-
-### **Memory Management**
-1. **View History**: Check previous conversations in the Memory tab
-2. **Add Facts**: Store important information that should be remembered
-3. **Categorize**: Organize facts by type (safety, procedures, contacts, etc.)
-
-## 🏗️ System Architecture
-
-### **Files Overview**
-- `shifter_rag_app_simple.py` - **Main application** (use this one)
-- `shifter_rag_app.py` - Advanced version with ML embeddings (may have compatibility issues)
-- `debug_rag.py` - Diagnostic script for troubleshooting
-- `test_rag_setup_simple.py` - Setup verification
-- `.streamlit/secrets.toml` - API key configuration
-- `requirements_rag.txt` - Python dependencies
-
-### **Data Flow**
-```
-Upload Documents → Text Extraction → Chunking → Text Search Index
-                                                        ↓
-User Query → Keyword Search → Retrieve Relevant Chunks → Groq API + Context → Response
-            ↗                                                              ↓
-Memory System ← Add to History ← ← ← ← ← ← ← ← ← ← ← ← ← ← ← ← ← ← ← ←
-```
-
-## 🔧 Technical Details
-
-### **Search Engine**
-- **Type**: Text-based keyword matching with Jaccard similarity
-- **Advantages**: Fast, reliable, no ML dependencies
-- **Performance**: Instant search results
-- **Encoding**: Handles multiple character encodings (UTF-8, Latin-1, Windows-1252, etc.)
-
-### **LLM Integration**
-- **Model**: `llama-3.1-8b-instant` (via Groq API)
-- **Context**: Combines document chunks + conversation memory
-- **Safety**: Prioritizes accuracy and operational safety
-
-### **Memory System**
-- **Conversation Storage**: Last 50 interactions
-- **Important Facts**: Categorized critical information
-- **Context Building**: Smart retrieval for enhanced responses
-
-## 🛠️ Troubleshooting
-
-### **Common Issues**
-
-#### "File does not exist" Error
-```bash
-# Make sure you're in the correct directory
-cd /path/to/lhcbAIxprt
-pwd  # Should show: /Users/uzzielperez/Desktop/lhcbAIxprt
-ls shifter_rag_app_simple.py  # Should show the file
-```
-
-#### Encoding Errors (e.g., 'utf-8' codec can't decode)
-✅ **Fixed**: The app now handles multiple encodings automatically
-- Supports UTF-8, Latin-1, Windows-1252, ISO-8859-1, CP1252
-- Gracefully handles problematic characters
-
-#### No Response from Queries
-1. Check Groq API key configuration
-2. Verify documents are uploaded and processed
-3. Try simple queries first (words that appear in your documents)
-
-#### Dependencies Issues
-```bash
-# For conda environments
-conda install -c conda-forge pypdf2 beautifulsoup4 -y
-
-# Test basic functionality
-python debug_rag.py
-```
-
-### **Debug Commands**
-
-```bash
-# Check system status
-python debug_rag.py
-
-# Test core dependencies
-python test_rag_setup_simple.py
-
-# View uploaded documents
-ls -la *.pkl  # Should show shifter_docs_simple.pkl
-```
-
-## 📊 Performance Tips
-
-- **Document Size**: Keep documents under 10MB for optimal processing
-- **Query Style**: Use descriptive queries that match document content
-- **Memory Usage**: Clear old conversations if memory usage becomes high
-- **File Formats**: HTML and PDF work best; ensure good text content quality
-
-## 🔒 Security & Privacy
-
-- **API Keys**: Stored locally in Streamlit secrets (not in code)
-- **Local Processing**: Documents processed and stored locally
-- **No External Data**: No document content sent to external services except Groq for responses
-- **Session Isolation**: Memory is session-based
-
-## 🎯 Best Practices for Shifters
-
-1. **Upload Comprehensive Documentation**: Include all relevant procedures, manuals, and guides
-2. **Use Descriptive Filenames**: Helps with source attribution and organization
-3. **Regular Updates**: Keep documentation current and remove outdated information
-4. **Memory Maintenance**: Add important facts and review stored information
-5. **Test Responses**: Verify critical procedures with actual documentation
-
-## 📝 Example Queries
-
-### **For PLUME System:**
-- "What should I check during my piquet shift?"
-- "How do I handle PLUME alarms?"
-- "What are the startup procedures?"
-
-### **For CALO System:**
-- "CALO detector troubleshooting steps"
-- "Emergency shutdown procedures for CALO"
-- "Who do I contact for CALO issues?"
-
-### **General Operations:**
-- "Daily inspection checklist"
-- "Emergency contact information"
-- "System restart procedures"
-
-## 🤝 Contributing
-
-To extend or improve the system:
-1. Test changes with realistic shifter scenarios
-2. Ensure backward compatibility
-3. Update documentation
-4. Verify encoding handling for international content
-
-## 📞 Support
-
-For issues or improvements:
-1. Check the troubleshooting section above
-2. Run `python debug_rag.py` for diagnostic information
-3. Verify your setup with `python test_rag_setup_simple.py`
+> **Personal tool — not official.** This is an experimental side project. It is **not** an
+> LHCb tool, **not** a CERN service, and **not** endorsed by the LHCb Collaboration or CERN.
+> LLM answers can be wrong — always verify safety-critical steps with official docs and experts.
 
 ---
 
-*Built for LHCb operational excellence and shifter empowerment* 🔬⚡
+## At a glance
 
+| | |
+|---|---|
+| **Who it's for** | New or occasional piquets who need fast answers during a shift |
+| **What it does** | Retrieves answers from uploaded TWiki/HTML/PDF docs + optional vision on screenshots |
+| **How you use it** | Four quick buttons → chat box. That's it. |
+| **What you need** | Python, a free [Groq](https://console.groq.com/keys) API key, and your sub-detector docs |
+
+---
+
+## Screenshots
+
+### Landing page
+
+Start here. Four buttons, left → right, brightest → dimmest (onboarding → reference → chat).
+
+![Landing page](docs/screenshots/landing.png)
+
+### Get Started (🚀 Start)
+
+Collapsed steps — tap to expand details. No wall of text on first load.
+
+![Get Started panel](docs/screenshots/get-started.png)
+
+### FAQ (❓ FAQ)
+
+Short topic chips. One tap sends the full question to the assistant.
+
+![FAQ panel](docs/screenshots/faq.png)
+
+> Screenshots are UI previews of the current design. After pulling the repo, run the app locally
+> to see the live interface: `streamlit run shifter_rag_app_ace.py`
+
+---
+
+## How to use it (60 seconds)
+
+1. **First time on shift?** Tap **🚀 Start** — request your online account and dosimeter.
+2. **Beginning of day?** Tap **✅ Checklist** — open the PLUME / CALO morning checklist links.
+3. **Common question?** Tap **❓ FAQ** — pick a topic chip (e.g. *Restart ECAL/HCAL*).
+4. **Need a doc?** Tap **📄 Wiki** — jump straight to the official TWiki pages.
+5. **Anything else?** Type in the chat box at the bottom.
+
+### Example questions
+
+- What is the PLUME piquet morning checklist?
+- How do I solve the 4 vertical cells problem?
+- How do I restart the ECAL or HCAL system?
+- Who are the CALO and PLUME experts on call?
+
+### Uploading your own docs
+
+Open the **Settings** sidebar (collapsed by default):
+
+1. **Documents** — upload HTML exports from TWiki, PDFs, or e-logs.
+2. Click **Process documents** to index them.
+3. Ask questions — the assistant searches your library first.
+
+Vision analysis (screenshots of DAQ panels, alarms, etc.) is also in the sidebar when a vision
+API key is configured.
+
+---
+
+## Quick start (install)
+
+```bash
+git clone git@github.com:uzzielperez/lhcbAIxprt.git
+cd lhcbAIxprt
+pip install -r requirements_ace.txt
+```
+
+Create `.streamlit/secrets.toml` (git-ignored):
+
+```toml
+groq_api_key = "gsk_your_key_here"
+```
+
+Run:
+
+```bash
+streamlit run shifter_rag_app_ace.py
+```
+
+Open **http://localhost:8501**.
+
+| App entry point | When to use |
+|-----------------|-------------|
+| `shifter_rag_app_ace.py` | **Main app** — chat UI + ACE learning |
+| `shifter_rag_app_simple.py` | Text-only, fewest dependencies |
+| `shifter_rag_app_vision.py` | Vision-focused variant |
+
+---
+
+## Design principles (usability)
+
+This UI is intentionally boring in a good way:
+
+- **Few words on screen** — labels are short; detail is behind expanders and panels.
+- **Left-to-right flow** — 🚀 Start → ✅ Checklist → ❓ FAQ → 📄 Wiki → chat.
+- **Progressive disclosure** — Get Started steps collapse until you need them.
+- **Chat-first** — the input bar is large and always at the bottom.
+- **No jargon upfront** — ACE, RAG, and agent details are for developers, not shifters.
+
+If you're improving the UI, keep it minimal. When in doubt, remove text.
+
+---
+
+## What's under the hood (for developers)
+
+**Agentic Context Engineering (ACE)** — the system can evolve its retrieved context from expert
+feedback over time. Text runs through Groq (LLaMA 3.x); optional vision via OpenAI / Claude /
+HuggingFace.
+
+```
+Upload docs → chunk & index → user query → retrieve chunks → LLM + memory → answer
+                                              ↘
+                                    ACE feedback loop
+```
+
+| File | Role |
+|------|------|
+| `shifter_rag_app_ace.py` | Main Streamlit app |
+| `ace_framework.py` | ACE context evolution |
+| `shifter_rag_app_simple.py` | Lightweight text-only app |
+| `requirements_ace.txt` | Python dependencies |
+
+---
+
+## Contributing
+
+Contributions are welcome — especially from people who have actually done a piquet and know
+what's confusing on shift.
+
+### Good first contributions
+
+- **Usability** — shorter labels, clearer panel copy, better empty states.
+- **Docs** — more FAQ chips, better Get Started wording, README screenshots from your setup.
+- **Content** — HTML exports of public TWiki pages indexed and tested (no restricted material).
+- **Bug fixes** — encoding issues, retrieval misses, broken panel flows.
+- **Tests** — `test_rag_setup_simple.py`, realistic query/answer regression cases.
+
+### How to contribute
+
+1. **Fork** the repo and create a branch (`fix/faq-chip`, `docs/calo-checklist`, etc.).
+2. **Run locally** and test with a real piquet scenario — not just "does it import".
+3. **Keep the UI minimal** — if your PR adds paragraphs to the landing page, it will likely be
+   asked to trim.
+4. **Never commit secrets** — `.streamlit/secrets.toml` stays local.
+5. **Open a pull request** with a short description of what a shifter gains from the change.
+
+### Code style
+
+- Match existing patterns in `shifter_rag_app_ace.py`.
+- Prefer small, focused diffs over large refactors.
+- Comments only where the *why* isn't obvious.
+
+### Reporting issues
+
+Open a GitHub issue with:
+
+- What you expected vs. what happened
+- The query you asked (if applicable)
+- Whether docs were uploaded and processed
+
+---
+
+## Troubleshooting
+
+```bash
+python test_rag_setup_simple.py   # check dependencies + Groq connection
+python debug_rag.py               # deeper diagnostics
+```
+
+| Problem | Fix |
+|---------|-----|
+| No response | Check `groq_api_key` in `.streamlit/secrets.toml` |
+| Bad answers | Upload fresher TWiki HTML; ask more specific questions |
+| Token limit errors | Shorter query, or upgrade Groq tier |
+| Encoding errors | Re-export HTML from TWiki; the app handles most encodings |
+
+---
+
+## Security & privacy
+
+- API keys live in `.streamlit/secrets.toml` locally — never in git.
+- Document text is sent to Groq (and optionally vision providers) for answers.
+- **Do not upload** restricted or confidential material without authorization.
+
+---
+
+## License
+
+Released under **AGPL-3.0-or-later** — free to use, modify, and share; derivatives must stay
+open, and network-hosted modified versions must share source. See [`LICENSE`](LICENSE).
+
+A separate commercial license is available for proprietary use — contact
+[@uzzielperez](https://github.com/uzzielperez) if needed. For most personal and academic use,
+the AGPL is all you need.
+
+---
+
+*Built to save piquets time scrolling docs — verify everything important against the official sources.*
