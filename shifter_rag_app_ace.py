@@ -43,23 +43,96 @@ except ImportError:
 # Import ACE framework
 from ace_framework import ACESystem, FeedbackEntry
 
+# Import Optimized Agent (optional - falls back to original if not available)
+OPTIMIZED_AGENT_AVAILABLE = False
+STANDALONE_AGENT_AVAILABLE = False
+try:
+    import asyncio
+    # nest_asyncio is optional - try to import but don't fail if missing
+    try:
+        import nest_asyncio
+        nest_asyncio.apply()  # Allow nested event loops in Streamlit
+    except ImportError:
+        pass  # nest_asyncio not available, but we can still use asyncio.run()
+    
+    # Try full optimized agent first (requires accgpt_v2)
+    try:
+        import yaml  # PyYAML
+        from optimized_hybrid_langgraph_agent import OptimizedHybridLangGraphAgent
+        OPTIMIZED_AGENT_AVAILABLE = True
+        print("✅ Full optimized agent available (with accgpt_v2)")
+    except ImportError:
+        # Try standalone optimized agent (no accgpt_v2 required!)
+        try:
+            from standalone_optimized_agent import StandaloneOptimizedAgent, create_standalone_agent
+            STANDALONE_AGENT_AVAILABLE = True
+            OPTIMIZED_AGENT_AVAILABLE = True  # Enable toggle for standalone too
+            print("✅ Standalone optimized agent available (no accgpt_v2 required!)")
+        except ImportError as e:
+            missing_module = str(e).split("'")[1] if "'" in str(e) else "unknown"
+            print(f"⚠️ Optimized agent not available. Missing: {missing_module}")
+            print("   Using original RAG system.")
+except Exception as e:
+    print(f"⚠️ Error checking optimized agent: {e}")
+    OPTIMIZED_AGENT_AVAILABLE = False
+    STANDALONE_AGENT_AVAILABLE = False
+
 # Set page config
 st.set_page_config(
-    page_title=" Shifter Assistant with ACE", 
-    page_icon="🧠", 
+    page_title="Shifter Assistant",
+    page_icon="🔧",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed",
 )
 
 # Custom CSS for ACE features
 st.markdown("""
     <style>
-    .ace-header {
-        background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        padding: 20px;
-        border-radius: 10px;
-        margin-bottom: 20px;
+    .app-title {
+        font-size: 1.5rem;
+        font-weight: 600;
+        margin: 0 0 0.25rem 0;
+        color: #fafafa;
+    }
+    .app-subtitle {
+        font-size: 0.9rem;
+        color: #9ca3af;
+        margin: 0;
+    }
+    div[data-testid="stSidebar"] {
+        background-color: #171717;
+    }
+    #nav-flow-anchor + div [data-testid="column"]:nth-child(1) button {
+        background: linear-gradient(135deg, #34d399 0%, #10b981 100%) !important;
+        color: #042f1a !important;
+        border: none !important;
+        font-weight: 600 !important;
+    }
+    #nav-flow-anchor + div [data-testid="column"]:nth-child(2) button {
+        background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%) !important;
+        color: #082f49 !important;
+        border: none !important;
+        font-weight: 600 !important;
+    }
+    #nav-flow-anchor + div [data-testid="column"]:nth-child(3) button {
+        background: #475569 !important;
+        color: #f1f5f9 !important;
+        border: none !important;
+    }
+    #nav-flow-anchor + div [data-testid="column"]:nth-child(4) button {
+        background: #334155 !important;
+        color: #cbd5e1 !important;
+        border: none !important;
+    }
+    div[data-testid="stChatInput"] textarea {
+        min-height: 88px !important;
+        font-size: 1.08rem !important;
+        line-height: 1.5 !important;
+        padding: 1rem 1.15rem !important;
+        border-radius: 14px !important;
+    }
+    div[data-testid="stChatInput"] {
+        padding-bottom: 0.5rem;
     }
     .ace-metric {
         background-color: #f0f8ff;
@@ -495,6 +568,7 @@ class ShifterRAGSystem:
         self.groq_client = None
         self.openai_client = None
         self.anthropic_client = None
+        self.optimized_agent = None
         
         # Initialize Groq client
         if "groq_api_key" in st.secrets:
@@ -515,6 +589,10 @@ class ShifterRAGSystem:
                 self.anthropic_client = None
         
         self.load_search_index()
+        
+        # Initialize Optimized Agent (cached)
+        if OPTIMIZED_AGENT_AVAILABLE:
+            self._init_optimized_agent()
     
     def load_search_index(self):
         """Load existing search index"""
@@ -529,6 +607,107 @@ class ShifterRAGSystem:
         """Save search index to disk"""
         search_index_path = "shifter_docs_ace"
         return self.search_engine.save_to_disk(search_index_path)
+    
+    @st.cache_resource
+    def _init_optimized_agent(_self):
+        """Initialize the optimized agent (cached across sessions).
+        
+        Tries full agent first (requires accgpt_v2), falls back to standalone.
+        """
+        if not OPTIMIZED_AGENT_AVAILABLE:
+            return None
+        
+        # Try full optimized agent (requires accgpt_v2)
+        if not STANDALONE_AGENT_AVAILABLE:
+            try:
+                import yaml
+                
+                # Load config (adjust path if needed)
+                config_path = "./accgpt_v2/config.yaml"
+                if not os.path.exists(config_path):
+                    st.warning("⚠️ config.yaml not found. Optimized agent unavailable.")
+                    return None
+                
+                with open(config_path) as f:
+                    config = yaml.safe_load(f)
+                
+                # Initialize AccGPT
+                from accgpt_v2.accgpt import ACCGPT
+                accgpt = ACCGPT(config)
+                
+                # Create optimized agent
+                agent = OptimizedHybridLangGraphAgent(
+                    accgpt_instance=accgpt,
+                    config_path=config_path,
+                    enable_graphrag=True,  # Enable if you have GraphRAG
+                    enable_mcp=False,  # Set True if you have MCP servers
+                    mcp_servers=None,
+                    enable_caching=True,  # Enable caching for speed!
+                    enable_parallel_execution=True,  # Parallel tools!
+                    verbose=False,
+                )
+                
+                return agent
+                
+            except Exception as e:
+                st.warning(f"⚠️ Full optimized agent failed: {e}")
+                # Fall through to standalone
+        
+        # Try standalone optimized agent (no accgpt_v2 required!)
+        if STANDALONE_AGENT_AVAILABLE:
+            try:
+                from standalone_optimized_agent import create_standalone_agent
+                
+                # Create standalone agent using existing search engine and Groq client
+                agent = create_standalone_agent(
+                    search_engine=_self.search_engine,
+                    groq_client=_self.groq_client,
+                    memory_system=_self.memory_system,
+                )
+                
+                print("✅ Standalone optimized agent initialized (no accgpt_v2 required!)")
+                return agent
+                
+            except Exception as e:
+                st.error(f"❌ Failed to initialize standalone agent: {e}")
+                return None
+        
+        return None
+    
+    def _estimate_tokens(self, text: str) -> int:
+        """Rough token estimation (1 token ≈ 4 characters for English)."""
+        return len(text) // 4
+    
+    def _truncate_context(self, context_docs: List[str], max_tokens: int = 2000) -> List[str]:
+        """Truncate context documents to fit within token limit."""
+        if not context_docs:
+            return []
+        
+        # Start with empty list
+        truncated_docs = []
+        total_tokens = 0
+        max_per_doc = max_tokens // len(context_docs) if context_docs else max_tokens
+        
+        for doc in context_docs:
+            doc_tokens = self._estimate_tokens(doc)
+            
+            # If doc fits, add it
+            if doc_tokens <= max_per_doc and total_tokens + doc_tokens <= max_tokens:
+                truncated_docs.append(doc)
+                total_tokens += doc_tokens
+            # If doc is too large, truncate it
+            elif doc_tokens > max_per_doc:
+                # Truncate to max_per_doc tokens (roughly)
+                max_chars = max_per_doc * 4
+                truncated_doc = doc[:max_chars] + "... [truncated]"
+                if total_tokens + max_per_doc <= max_tokens:
+                    truncated_docs.append(truncated_doc)
+                    total_tokens += max_per_doc
+            # If we've hit the limit, stop
+            if total_tokens >= max_tokens * 0.9:  # Leave 10% buffer
+                break
+        
+        return truncated_docs
     
     def generate_response(self, query: str, context_docs: List[str] = None, use_memory: bool = True) -> str:
         """Generate response using Groq API with RAG context"""
@@ -555,35 +734,181 @@ Your role is to:
 
 Always be concise but complete, and prioritize safety and accuracy."""
 
+            # Truncate context to fit within token limits
+            # Groq free tier: 6000 TPM, leave ~2000 for system prompt + query + response
+            max_context_tokens = 3000  # Conservative limit
+            truncated_docs = self._truncate_context(context_docs, max_context_tokens)
+            
+            # Truncate memory context if too long
+            if memory_context and self._estimate_tokens(memory_context) > 500:
+                memory_context = memory_context[:2000] + "... [truncated]"
+            
             user_prompt = f"""Question: {query}
 
 Available Documentation Context:
-{chr(10).join(context_docs) if context_docs else "No specific documentation found."}
+{chr(10).join(f'{i+1}. {doc[:500]}{"..." if len(doc) > 500 else ""}' for i, doc in enumerate(truncated_docs)) if truncated_docs else "No specific documentation found."}
 
-{memory_context}
+{memory_context if memory_context else ""}
 
 Please provide a helpful response based on the available information. If the documentation doesn't fully address the question, explain what you do know and suggest next steps."""
 
-            response = self.groq_client.chat.completions.create(
-                model="llama-3.1-8b-instant",
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.3,
-                max_tokens=1000
+            # Estimate total tokens
+            total_tokens = (
+                self._estimate_tokens(system_prompt) +
+                self._estimate_tokens(user_prompt) +
+                1000  # For response
             )
             
-            assistant_response = response.choices[0].message.content
+            # Debug info (only in verbose mode)
+            if st.session_state.get("debug_mode", False):
+                st.sidebar.info(f"📊 Estimated tokens: {total_tokens}")
+                st.sidebar.info(f"📄 Context docs: {len(truncated_docs)}/{len(context_docs)}")
             
-            if use_memory:
-                doc_sources = [result['metadata']['filename'] for result in self.search_engine.search(query, k=3)]
-                self.memory_system.add_conversation(query, assistant_response, doc_sources)
+            # Try with reduced context if first attempt fails
+            max_retries = 2
+            for attempt in range(max_retries):
+                try:
+                    response = self.groq_client.chat.completions.create(
+                        model="llama-3.1-8b-instant",
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt}
+                        ],
+                        temperature=0.3,
+                        max_tokens=1000
+                    )
+                    
+                    assistant_response = response.choices[0].message.content
+                    
+                    if use_memory:
+                        doc_sources = [result['metadata']['filename'] for result in self.search_engine.search(query, k=3)]
+                        self.memory_system.add_conversation(query, assistant_response, doc_sources)
+                    
+                    return assistant_response
+                    
+                except Exception as e:
+                    error_str = str(e)
+                    
+                    # Check if it's a token limit error
+                    if "413" in error_str or "too large" in error_str.lower() or "tokens per minute" in error_str.lower():
+                        if attempt < max_retries - 1:
+                            # Reduce context size by 50% and retry
+                            max_context_tokens = int(max_context_tokens * 0.5)
+                            truncated_docs = self._truncate_context(context_docs, max_context_tokens)
+                            user_prompt = f"""Question: {query}
+
+Available Documentation Context:
+{chr(10).join(f'{i+1}. {doc[:300]}{"..." if len(doc) > 300 else ""}' for i, doc in enumerate(truncated_docs)) if truncated_docs else "No specific documentation found."}
+
+Please provide a helpful response based on the available information."""
+                            st.warning(f"⚠️ Request too large, retrying with reduced context (attempt {attempt + 1}/{max_retries})...")
+                            continue
+                        else:
+                            # Final attempt failed - return helpful error
+                            return f"""❌ **Request Too Large Error**
+
+Your query retrieved too much context ({len(context_docs)} documents), exceeding Groq's free tier limit (6000 tokens/minute).
+
+**Solutions:**
+1. **Reduce context**: The system has automatically reduced context size. Try your query again.
+2. **Upgrade Groq**: Upgrade to Dev Tier at https://console.groq.com/settings/billing
+3. **Shorter query**: Try a more specific question that retrieves fewer documents
+4. **Wait**: The rate limit resets every minute - try again in a moment
+
+**Debug Info:**
+- Documents retrieved: {len(context_docs)}
+- Documents used: {len(truncated_docs)}
+- Estimated tokens: ~{total_tokens}
+
+**Error details:** {error_str}"""
+                    else:
+                        # Other error - return as-is
+                        return f"Error generating response: {error_str}"
             
-            return assistant_response
+            return "Error: Could not generate response after retries."
             
         except Exception as e:
-            return f"Error generating response: {str(e)}"
+            error_str = str(e)
+            if "413" in error_str or "too large" in error_str.lower():
+                return f"""❌ **Request Too Large**
+
+Your query is too large for Groq's free tier (6000 tokens/minute limit).
+
+**Quick fixes:**
+1. Try a shorter, more specific question
+2. Wait 1 minute for rate limit reset
+3. Upgrade to Groq Dev Tier for higher limits
+
+**Error:** {error_str}"""
+            return f"Error generating response: {error_str}"
+    
+    def generate_response_optimized(self, query: str, progress_placeholder=None) -> Dict[str, Any]:
+        """Generate response using optimized agent (full or standalone).
+        
+        Returns dict with response, urls, confidence scores, and performance metrics.
+        """
+        if not self.optimized_agent:
+            return {
+                "response": "❌ Optimized agent not available. Please check configuration.",
+                "urls": [],
+                "confidence": [],
+                "performance": {"latency_seconds": 0}
+            }
+        
+        try:
+            # Check if it's standalone agent (different interface)
+            # Standalone agent has 'search_engine' attribute, full agent doesn't
+            is_standalone = hasattr(self.optimized_agent, 'search_engine')
+            
+            if STANDALONE_AGENT_AVAILABLE and is_standalone:
+                # Standalone agent (no accgpt_v2 required)
+                def stream_callback(event: Dict[str, Any]):
+                    if progress_placeholder and event.get("message"):
+                        progress_placeholder.info(event["message"])
+                
+                # Run standalone agent (async)
+                result = asyncio.run(self.optimized_agent.predict(
+                    query=query,
+                    stream_callback=stream_callback if progress_placeholder else None,
+                    use_memory=True,
+                    k=5  # Number of documents to retrieve
+                ))
+                
+                return result
+            else:
+                # Full optimized agent (requires accgpt_v2)
+                from accgpt_v2.user import User
+                import yaml
+                
+                # Load config
+                with open("./accgpt_v2/config.yaml") as f:
+                    config = yaml.safe_load(f)
+                
+                # Create user object
+                user = User(config, user_id=0)
+                
+                # Create streaming callback for progress updates
+                def stream_callback(event: Dict[str, Any]):
+                    if progress_placeholder and event.get("message"):
+                        progress_placeholder.info(event["message"])
+                
+                # Run optimized agent
+                result = asyncio.run(self.optimized_agent.predict(
+                    query=query,
+                    user=user,
+                    stream_callback=stream_callback if progress_placeholder else None
+                ))
+                
+                return result
+            
+        except Exception as e:
+            st.error(f"Error with optimized agent: {e}")
+            return {
+                "response": f"Error: {str(e)}",
+                "urls": [],
+                "confidence": [],
+                "performance": {"latency_seconds": 0}
+            }
     
     def generate_vision_response(self, query: str, image_data: Dict, context_docs: List[str] = None, use_memory: bool = True) -> str:
         """Generate response using vision-capable model (OpenAI, Anthropic, or HuggingFace)"""
@@ -777,498 +1102,249 @@ if 'session_id' not in st.session_state:
 # Load ACE state if available
 st.session_state.ace_rag_system.load_ace_state("shifter_docs_ace")
 
-# Main App
-def main():
-    st.markdown("""
-    <div class="ace-header">
-        <h1>🧠  Shifter Assistant with Agentic Context Engineering (ACE)</h1>
-        <p>Autonomous self-improving RAG system that learns and evolves from user interactions</p>
-    </div>
-    """, unsafe_allow_html=True)
-    
-    st.markdown("""
-    **ACE Framework Features:**
-    - 🧠 **Autonomous Learning**: System learns from every interaction
-    - 🔄 **Context Evolution**: Knowledge graph evolves based on feedback
-    - 📈 **Adaptive RAG**: Pipeline improves automatically over time
-    - 🎯 **Expert Integration**: Incorporates expert corrections and feedback
-    - 📊 **Performance Tracking**: Continuous evaluation and optimization
-    """)
-    
-    # Sidebar
-    st.sidebar.title("🧠 ACE System Management")
-    
-    # ACE Metrics Display
-    st.sidebar.header("📊 ACE Metrics")
-    ace_metrics = st.session_state.ace_rag_system.get_ace_metrics()
-    
-    st.sidebar.metric("Knowledge Graph Nodes", ace_metrics["knowledge_graph_size"])
-    st.sidebar.metric("Total Relationships", ace_metrics["total_relationships"])
-    st.sidebar.metric("Adaptation Count", ace_metrics["adaptation_count"])
-    
-    # Learning metrics
-    learning_metrics = ace_metrics["learning_metrics"]
-    st.sidebar.metric("Total Interactions", learning_metrics["total_interactions"])
-    st.sidebar.metric("Positive Feedback", learning_metrics["positive_feedback"])
-    st.sidebar.metric("Accuracy Score", f"{learning_metrics['accuracy_improvement']:.2%}")
-    
-    # Document Management
-    st.sidebar.header("📚 Document Management")
-    uploaded_files = st.sidebar.file_uploader(
-        "Upload documentation files",
-        type=['pdf', 'txt', 'html', 'htm', 'md'],
-        accept_multiple_files=True,
-        help="Supported formats: PDF, TXT, HTML, Markdown"
+
+IMPORTANT_TWIKI_PAGES = [
+    {
+        "title": "PLUME Piquet Checklist",
+        "url": "https://codimd.web.cern.ch/OD6xgufYTtyt8opMdSlYIA?view#",
+        "description": "Morning checklist and piquet duties for PLUME.",
+    },
+    {
+        "title": "CALO Piquet Instructions",
+        "url": "https://lbtwiki.cern.ch/bin/view/CALO/CaloPiquetInstructions",
+        "description": "Calorimeter piquet instructions and procedures.",
+    },
+    {
+        "title": "CALO Piquet FAQ",
+        "url": "https://lbtwiki.cern.ch/bin/view/CALO/CaloPiquetFAQ",
+        "description": "Frequently asked questions for CALO piquet.",
+    },
+]
+
+FAQ_ITEMS = [
+    {"label": "Morning checklist", "question": "What is the PLUME piquet morning checklist?"},
+    {"label": "Restart ECAL/HCAL", "question": "How do I restart the ECAL or HCAL system?"},
+    {"label": "4-cells problem", "question": "How do I solve the 4 vertical cells problem?"},
+    {"label": "Experts on call", "question": "Who are the CALO and PLUME experts on call?"},
+    {"label": "CALO shutdown", "question": "What are the emergency shutdown procedures for CALO?"},
+    {"label": "PLUME alarms", "question": "How do I handle PLUME alarms?"},
+]
+
+GET_STARTED_STEPS = [
+    {
+        "title": "Request an online account",
+        "summary": "Email Lbonline.Support@cern.ch for online access.",
+        "body": (
+            "Email **Lbonline.Support@cern.ch** and explain that you need an online account "
+            "because you will do a **piquet for PLUME and CALO**. Mention that you need the "
+            "permissions necessary for these two sub-detectors (SDs)."
+        ),
+    },
+    {
+        "title": "Request a dosimeter",
+        "summary": "Fill the dosimeter request form, pick up before the run meeting.",
+        "body": (
+            "Fill out the [dosimeter request form](https://cern.service-now.com/service-portal?"
+            "id=sc_cat_item&name=dosimeter-request-mpa-ext&se=dosimeter-distribution) and "
+            "indicate the day you need to pick it up — usually **Monday or Tuesday morning**, "
+            "before the run meeting."
+        ),
+    },
+]
+
+MORNING_CHECKLIST_LINKS = [
+    {
+        "system": "PLUME",
+        "title": "PLUME Piquet Checklist",
+        "url": "https://codimd.web.cern.ch/OD6xgufYTtyt8opMdSlYIA?view#",
+    },
+    {
+        "system": "CALO",
+        "title": "Calorimeter Piquet Instructions",
+        "url": "https://lbtwiki.cern.ch/bin/view/CALO/CaloPiquetInstructions",
+    },
+    {
+        "system": "CALO",
+        "title": "Calorimeter Piquet FAQ",
+        "url": "https://lbtwiki.cern.ch/bin/view/CALO/CaloPiquetFAQ",
+    },
+]
+
+
+def _get_assistant_response(user_query: str, use_memory: bool = True) -> str:
+    """Generate a chat response using the configured RAG backend."""
+    use_optimized = st.session_state.get("use_optimized_agent", False)
+    if use_optimized:
+        result = st.session_state.ace_rag_system.generate_response_optimized(user_query)
+        return result["response"]
+    response, _ = st.session_state.ace_rag_system.process_query_with_ace(
+        user_query, use_memory=use_memory
     )
-    
-    if uploaded_files:
-        with st.sidebar:
-            if st.button("🔄 Process Documents"):
-                with st.spinner("Processing documents..."):
+    return response
+
+
+def _queue_chat_query(query: str) -> None:
+    st.session_state.pending_query = query.strip()
+    st.session_state.active_panel = None
+
+
+def _process_chat_query(user_query: str) -> None:
+    if not user_query.strip():
+        return
+
+    st.session_state.messages.append({"role": "user", "content": user_query.strip()})
+    with st.spinner("Thinking..."):
+        response = _get_assistant_response(user_query.strip())
+    st.session_state.messages.append({"role": "assistant", "content": response})
+
+
+def _render_info_panel(panel_key: str) -> None:
+    if panel_key == "faq":
+        st.caption("Tap a topic to ask.")
+        cols = st.columns(2)
+        for i, item in enumerate(FAQ_ITEMS):
+            with cols[i % 2]:
+                if st.button(item["label"], key=f"faq_btn_{i}", use_container_width=True):
+                    _queue_chat_query(item["question"])
+                    st.rerun()
+
+    elif panel_key == "twiki":
+        for page in IMPORTANT_TWIKI_PAGES:
+            st.markdown(f"- [{page['title']}]({page['url']})")
+
+    elif panel_key == "get_started":
+        for i, step in enumerate(GET_STARTED_STEPS, start=1):
+            with st.expander(f"{i}. {step['title']}", expanded=False):
+                st.markdown(step["body"])
+
+    elif panel_key == "checklist":
+        for i, item in enumerate(MORNING_CHECKLIST_LINKS):
+            col_link, col_btn = st.columns([3, 1])
+            with col_link:
+                st.markdown(f"**{item['system']}** · [{item['title']}]({item['url']})")
+            with col_btn:
+                if st.button("Ask", key=f"checklist_ask_{i}", use_container_width=True):
+                    _queue_chat_query(f"Walk me through the {item['title']}")
+                    st.rerun()
+
+
+def _render_advanced_sidebar() -> None:
+    with st.sidebar:
+        st.markdown("### Settings")
+
+        with st.expander("Documents", expanded=False):
+            uploaded_files = st.file_uploader(
+                "Upload documentation",
+                type=["pdf", "txt", "html", "htm", "md"],
+                accept_multiple_files=True,
+                label_visibility="collapsed",
+            )
+            if uploaded_files and st.button("Process documents", use_container_width=True):
+                with st.spinner("Processing..."):
                     success_count = 0
                     for uploaded_file in uploaded_files:
                         doc_data = st.session_state.ace_rag_system.adaptive_pipeline.base_rag.doc_processor.process_document(uploaded_file)
-                        if doc_data:
-                            if st.session_state.ace_rag_system.adaptive_pipeline.base_rag.search_engine.add_document(doc_data):
-                                success_count += 1
-                    
+                        if doc_data and st.session_state.ace_rag_system.adaptive_pipeline.base_rag.search_engine.add_document(doc_data):
+                            success_count += 1
                     if success_count > 0:
                         st.session_state.ace_rag_system.adaptive_pipeline.base_rag.save_search_index()
-                        st.success(f"✅ Successfully processed {success_count} documents!")
-                    else:
-                        st.error("❌ No documents were processed successfully.")
-    
-    # Document statistics
-    st.sidebar.header("📊 Document Library")
-    st.sidebar.info("📚 **Shared with Vision App**: Uses same document library as shifter_rag_app_vision.py")
-    
-    total_docs = len(st.session_state.ace_rag_system.adaptive_pipeline.base_rag.search_engine.documents)
-    total_chunks = len(st.session_state.ace_rag_system.adaptive_pipeline.base_rag.search_engine.chunks)
-    
-    st.sidebar.metric("Documents", total_docs)
-    st.sidebar.metric("Text Chunks", total_chunks)
-    
-    # Vision API Configuration
-    st.sidebar.header("👁️ Vision APIs")
-    
-    # OpenAI Vision
-    if OPENAI_AVAILABLE:
-        if "openai_api_key" in st.secrets:
-            st.sidebar.success("✅ OpenAI Vision: Available")
-            st.sidebar.info("Models: GPT-4o, GPT-4o-mini")
-        else:
-            st.sidebar.warning("⚠️ OpenAI Vision: Not configured")
-            st.sidebar.info("Add to `.streamlit/secrets.toml`: `openai_api_key = \"your_key_here\"`")
-    else:
-        st.sidebar.warning("OpenAI client not installed. Run: `pip install openai`")
-    
-    # Anthropic Claude Vision
-    if ANTHROPIC_AVAILABLE:
-        if "anthropic_api_key" in st.secrets:
-            st.sidebar.success("✅ Anthropic Claude: Available")
-            st.sidebar.info("Models: Claude 3.5 Sonnet, Claude 3 Haiku")
-        else:
-            st.sidebar.warning("⚠️ Anthropic Claude: Not configured")
-            st.sidebar.info("Add to `.streamlit/secrets.toml`: `anthropic_api_key = \"your_key_here\"`")
-    else:
-        st.sidebar.warning("Anthropic client not installed. Run: `pip install anthropic`")
-    
-    # HuggingFace Vision
-    if HF_AVAILABLE:
-        st.sidebar.success("✅ HuggingFace: Available")
-        st.sidebar.info("Models: LLaVA, BLIP, etc.")
-    else:
-        st.sidebar.warning("⚠️ HuggingFace: Not available")
-        st.sidebar.info("Check your internet connection")
-    
-    # Main content area
-    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
-        "💬 ACE Query Interface", 
-        "👁️ Vision Analysis",
-        "🧠 Knowledge Graph", 
-        "📊 Learning Analytics", 
-        "🎯 Feedback System", 
-        "⚙️ System Status"
-    ])
-    
-    with tab1:
-        st.header("💬 ACE-Enhanced Query Interface")
-        st.markdown("Ask questions and watch the system learn and improve from your interactions!")
-        
-        # Query input
-        with st.form(key="ace_query_form", clear_on_submit=False):
-            user_query = st.text_area(
-                "What do you need help with?",
-                placeholder="e.g., 'What should I do if the cooling system alarm goes off?' or 'How do I restart the data acquisition system?'\n\nThe ACE system will learn from your question and improve future responses.",
-                height=120,
-                key="ace_user_query_input"
+                        st.success(f"Processed {success_count} document(s).")
+
+            total_docs = len(st.session_state.ace_rag_system.adaptive_pipeline.base_rag.search_engine.documents)
+            total_chunks = len(st.session_state.ace_rag_system.adaptive_pipeline.base_rag.search_engine.chunks)
+            st.caption(f"{total_docs} documents · {total_chunks} chunks indexed")
+
+        with st.expander("Vision analysis", expanded=False):
+            uploaded_image = st.file_uploader(
+                "Upload an image",
+                type=["jpg", "jpeg", "png", "gif", "bmp", "webp"],
+                key="sidebar_vision_image",
             )
-            
-            col1, col2 = st.columns([3, 1])
-            with col1:
-                use_memory = st.checkbox("Use conversation memory", value=True, help="Include previous conversations for better context")
-            with col2:
-                submitted = st.form_submit_button("🧠 Get ACE Response", type="primary", use_container_width=True)
-            
-            if submitted and user_query.strip():
-                with st.spinner("🧠 ACE system processing query with autonomous learning..."):
-                    # Generate ACE-enhanced response
-                    response, ace_metrics = st.session_state.ace_rag_system.process_query_with_ace(
-                        user_query, use_memory=use_memory
-                    )
-                    
-                    # Display response with ACE indicators
-                    st.markdown("### 🧠 ACE-Enhanced Response")
-                    st.markdown(f'<div class="adaptive-response">{response}</div>', unsafe_allow_html=True)
-                    
-                    # Show ACE metrics
-                    if ace_metrics["ace_applied"]:
-                        st.markdown("""
-                        <div class="evolution-indicator">
-                            🧠 <strong>ACE Applied:</strong> Context evolution and adaptive learning activated
-                        </div>
-                        """, unsafe_allow_html=True)
-                    
-                    st.markdown(f"""
-                    <div class="ace-metric">
-                        <strong>ACE Metrics:</strong><br>
-                        • Base contexts: {ace_metrics["base_contexts_count"]}<br>
-                        • Evolved contexts: {ace_metrics["evolved_contexts_count"]}<br>
-                        • Enhancement ratio: {ace_metrics["context_enhancement_ratio"]:.2f}x
-                    </div>
-                    """, unsafe_allow_html=True)
-                    
-                    # Show relevant documents
-                    search_results = st.session_state.ace_rag_system.adaptive_pipeline.base_rag.search_engine.search(user_query, k=3)
-                    if search_results:
-                        with st.expander("📚 Relevant Documentation"):
-                            for i, result in enumerate(search_results):
-                                st.write(f"**Source: {result['metadata']['filename']}** (Relevance: {result['score']:.3f})")
-                                st.write(result['content'][:300] + "..." if len(result['content']) > 300 else result['content'])
-                                st.write("---")
-        
-        # Quick actions with ACE
-        st.markdown("### 🔥 ACE-Enhanced Quick Actions")
-        quick_queries = [
-            "Emergency shutdown procedures",
-            "System restart checklist", 
-            "Contact information for on-call personnel",
-            "Daily inspection routine",
-            "Troubleshooting common alarms"
-        ]
-        
-        cols = st.columns(3)
-        for i, query in enumerate(quick_queries):
-            with cols[i % 3]:
-                if st.button(query, key=f"ace_quick_{i}"):
-                    with st.spinner("🧠 ACE system learning from quick action..."):
-                        response, ace_metrics = st.session_state.ace_rag_system.process_query_with_ace(query)
-                        st.markdown(f"**{query}**")
-                        st.markdown(f'<div class="adaptive-response">{response}</div>', unsafe_allow_html=True)
-    
-    with tab2:
-        st.header("👁️ Vision Analysis")
-        st.markdown("Upload images of equipment, error screens, diagrams, or any visual documentation for AI-powered analysis with ACE learning.")
-        
-        # Image upload
-        uploaded_image = st.file_uploader(
-            "Upload Image for Analysis",
-            type=['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'],
-            help="Supported formats: JPG, PNG, GIF, BMP, WebP (Max: 20MB)"
-        )
-        
-        if uploaded_image:
-            # Process image
-            with st.spinner("Processing image..."):
+            vision_query = st.text_input(
+                "Question about the image",
+                placeholder="What should I check on this screen?",
+            )
+            if uploaded_image and st.button("Analyze image", use_container_width=True):
                 image_data = st.session_state.ace_rag_system.adaptive_pipeline.base_rag.image_processor.process_image(uploaded_image)
-            
-            if image_data:
-                st.success("✅ Image processed successfully!")
-                # Display image
-                st.markdown('<div class="image-container">', unsafe_allow_html=True)
-                col1, col2 = st.columns([2, 1])
-                
-                with col1:
-                    st.image(uploaded_image, caption=f"Uploaded: {image_data['filename']}", use_column_width=True)
-                
-                with col2:
-                    st.markdown("**Image Info:**")
-                    st.write(f"📁 **File:** {image_data['filename']}")
-                    st.write(f"📏 **Size:** {image_data['size']:,} bytes")
-                    st.write(f"🖼️ **Dimensions:** {image_data['dimensions'][0]}×{image_data['dimensions'][1]}")
-                    st.write(f"🕒 **Uploaded:** {image_data['upload_time'][:16]}")
-                
-                st.markdown('</div>', unsafe_allow_html=True)
-            else:
-                st.error("❌ Failed to process image. Please try a different image.")
-        
-        # Vision analysis form (only show if image was processed successfully)
-        if uploaded_image and image_data:
-            with st.form(key="vision_form"):
-                vision_query = st.text_area(
-                    "What would you like to know about this image?",
-                    placeholder="e.g., 'What error is shown on this screen?' or 'Describe what you see and suggest next steps' or 'Is this equipment configuration correct?'",
-                    height=100
-                )
-                
-                col1, col2, col3 = st.columns([3, 1, 2])
-                with col1:
-                    use_vision_memory = st.checkbox("Use conversation memory", value=True, help="Include previous conversations for better context")
-                with col2:
-                    vision_submitted = st.form_submit_button("🔍 Analyze Image", type="primary", use_container_width=True)
-                with col3:
-                    default_submit = st.form_submit_button("📝 Describe what you see and suggest the next steps", use_container_width=True)
-                
-                if vision_submitted or default_submit:
-                    if default_submit and not vision_query.strip():
-                        query = "Describe what you see and suggest the next steps."
-                    else:
-                        query = vision_query.strip() if vision_query.strip() else "Please analyze this image and describe what you see. Provide any relevant guidance or recommendations."
-                    
-                    with st.spinner("🧠 ACE system analyzing image with vision AI..."):
+                if image_data:
+                    query = vision_query.strip() or "Describe what you see and suggest next steps."
+                    with st.spinner("Analyzing image..."):
                         vision_response = st.session_state.ace_rag_system.adaptive_pipeline.base_rag.generate_vision_response(
-                            query, image_data, use_memory=use_vision_memory
+                            query, image_data, use_memory=True
                         )
-                        
-                        # Display vision response
-                        st.markdown("### 👁️ Vision Analysis Result")
-                        st.markdown(f'<div class="response-container">{vision_response}</div>', unsafe_allow_html=True)
-                        
-                        # Show relevant documents if any
-                        search_results = st.session_state.ace_rag_system.adaptive_pipeline.base_rag.search_engine.search(query, k=3)
-                        if search_results:
-                            with st.expander("📚 Relevant Documentation"):
-                                for i, result in enumerate(search_results):
-                                    st.write(f"**Source: {result['metadata']['filename']}** (Relevance: {result['score']:.3f})")
-                                    st.write(result['content'][:300] + "..." if len(result['content']) > 300 else result['content'])
-                                    st.write("---")
-        
-        # Vision API status
-        st.markdown("### 🔌 Vision API Status")
-        col1, col2, col3 = st.columns(3)
-        
-        with col1:
-            if st.session_state.ace_rag_system.adaptive_pipeline.base_rag.openai_client:
-                st.success("✅ OpenAI Vision: Available")
-            else:
-                st.warning("⚠️ OpenAI Vision: Not configured")
-        
-        with col2:
-            if st.session_state.ace_rag_system.adaptive_pipeline.base_rag.anthropic_client:
-                st.success("✅ Anthropic Claude: Available")
-            else:
-                st.warning("⚠️ Anthropic Claude: Not configured")
-        
-        with col3:
-            if HF_AVAILABLE:
-                st.success("✅ HuggingFace: Available")
-            else:
-                st.warning("⚠️ HuggingFace: Not available")
-    
-    with tab3:
-        st.header("🧠 Knowledge Graph Visualization")
-        st.markdown("Explore the evolving knowledge graph that powers ACE's autonomous learning")
-        
-        # Knowledge graph stats
-        context_engine = st.session_state.ace_rag_system.context_engine
-        # Calculate average confidence
-        avg_confidence = np.mean([node.confidence for node in context_engine.knowledge_graph.values()]) if context_engine.knowledge_graph else 0
-        
-        st.markdown(f"""
-        <div class="ace-metric">
-            <strong>Knowledge Graph Statistics:</strong><br>
-            • Total nodes: {len(context_engine.knowledge_graph)}<br>
-            • Total relationships: {sum(len(rels) for rels in context_engine.relationships.values())}<br>
-            • Average confidence: {avg_confidence:.3f}
-        </div>
-        """, unsafe_allow_html=True)
-        
-        # Display knowledge graph nodes
-        if context_engine.knowledge_graph:
-            st.subheader("📊 Knowledge Graph Nodes")
-            
-            # Filter options
-            category_filter = st.selectbox(
-                "Filter by category",
-                ["All"] + list(set(node.category for node in context_engine.knowledge_graph.values()))
-            )
-            
-            confidence_threshold = st.slider("Minimum confidence", 0.0, 1.0, 0.5)
-            
-            # Display nodes
-            filtered_nodes = []
-            for node in context_engine.knowledge_graph.values():
-                if (category_filter == "All" or node.category == category_filter) and node.confidence >= confidence_threshold:
-                    filtered_nodes.append(node)
-            
-            for node in sorted(filtered_nodes, key=lambda x: x.confidence, reverse=True)[:10]:
-                st.markdown(f"""
-                <div class="knowledge-graph-node">
-                    <strong>{node.category.title()}</strong> (Confidence: {node.confidence:.2f})<br>
-                    <em>{node.content[:200]}{'...' if len(node.content) > 200 else ''}</em><br>
-                    <small>Source: {node.source} | Updated: {node.updated_at.strftime('%Y-%m-%d %H:%M')}</small>
-                </div>
-                """, unsafe_allow_html=True)
-        else:
-            st.info("No knowledge graph nodes yet. Start asking questions to build the knowledge base!")
-    
-    with tab3:
-        st.header("📊 Learning Analytics")
-        st.markdown("Track how the ACE system learns and improves over time")
-        
-        # Learning metrics
-        learning_metrics = ace_metrics["learning_metrics"]
-        
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.metric("Total Interactions", learning_metrics["total_interactions"])
-        with col2:
-            st.metric("Positive Feedback", learning_metrics["positive_feedback"])
-        with col3:
-            st.metric("Negative Feedback", learning_metrics["negative_feedback"])
-        
-        # Performance charts
-        if learning_metrics["total_interactions"] > 0:
-            accuracy = learning_metrics["positive_feedback"] / learning_metrics["total_interactions"]
-            st.metric("Current Accuracy", f"{accuracy:.2%}")
-            
-            # Learning progress
-            st.subheader("📈 Learning Progress")
-            
-            # Simulate learning curve (in real implementation, this would be actual data)
-            import matplotlib.pyplot as plt
-            import numpy as np
-            
-            interactions = list(range(1, learning_metrics["total_interactions"] + 1))
-            accuracy_progression = [0.5 + 0.3 * (1 - np.exp(-i/10)) for i in interactions]
-            
-            fig, ax = plt.subplots(figsize=(10, 6))
-            ax.plot(interactions, accuracy_progression, 'b-', linewidth=2, label='Accuracy')
-            ax.set_xlabel('Interactions')
-            ax.set_ylabel('Accuracy')
-            ax.set_title('ACE Learning Progress')
-            ax.grid(True, alpha=0.3)
-            ax.legend()
-            
-            st.pyplot(fig)
-        else:
-            st.info("No learning data yet. Start interacting with the system to see learning analytics!")
-    
-    with tab4:
-        st.header("🎯 Feedback System")
-        st.markdown("Provide feedback to help the ACE system learn and improve")
-        
-        # Feedback collection
-        with st.form(key="feedback_form"):
-            st.subheader("📝 Provide Feedback")
-            
-            feedback_query = st.text_area(
-                "Query you asked",
-                placeholder="The question you asked the system"
-            )
-            
-            feedback_response = st.text_area(
-                "System response",
-                placeholder="The response the system provided"
-            )
-            
-            user_rating = st.slider(
-                "Rate the response quality",
-                min_value=1, max_value=5, value=3,
-                help="1 = Poor, 5 = Excellent"
-            )
-            
-            expert_correction = st.text_area(
-                "Expert correction (optional)",
-                placeholder="If the response was incorrect, provide the correct information"
-            )
-            
-            improvement_suggestions = st.text_area(
-                "Improvement suggestions (optional)",
-                placeholder="Suggestions for how the system could improve"
-            )
-            
-            if st.form_submit_button("📤 Submit Feedback"):
-                if feedback_query and feedback_response:
-                    # Create feedback entry
-                    feedback_result = st.session_state.ace_rag_system.collect_feedback(
-                        feedback_query,
-                        feedback_response,
-                        user_rating,
-                        expert_correction if expert_correction else None,
-                        [improvement_suggestions] if improvement_suggestions else None
-                    )
-                    
-                    st.success("✅ Feedback submitted successfully!")
-                    st.json(feedback_result)
-                else:
-                    st.error("Please provide both query and response for feedback")
-        
-        # Feedback history
-        st.subheader("📊 Feedback History")
-        feedback_history = st.session_state.ace_rag_system.feedback_collector.feedback_history
-        
-        if feedback_history:
-            for feedback in reversed(feedback_history[-5:]):  # Last 5 feedback entries
-                with st.expander(f"Feedback {feedback.id} - Rating: {feedback.user_rating}/5"):
-                    st.write(f"**Query:** {feedback.query}")
-                    st.write(f"**Response:** {feedback.response}")
-                    st.write(f"**Rating:** {feedback.user_rating}/5")
-                    if feedback.expert_correction:
-                        st.write(f"**Expert Correction:** {feedback.expert_correction}")
-                    if feedback.improvement_suggestions:
-                        st.write(f"**Suggestions:** {', '.join(feedback.improvement_suggestions)}")
-        else:
-            st.info("No feedback submitted yet. Help the system learn by providing feedback!")
-    
-    with tab5:
-        st.header("⚙️ ACE System Status")
-        
-        # System status
-        st.subheader("🔌 API Configuration")
-        if st.session_state.ace_rag_system.adaptive_pipeline.base_rag.groq_client:
-            st.success("✅ Groq API: Connected")
-        else:
-            st.error("❌ Groq API: Not configured")
-            st.info("Add your Groq API key to `.streamlit/secrets.toml`")
-        
-        # ACE system status
-        st.subheader("🧠 ACE System Status")
-        st.success("✅ ACE Framework: Active")
-        st.success("✅ Context Evolution: Enabled")
-        st.success("✅ Adaptive Learning: Active")
-        
-        # Knowledge graph status
-        st.subheader("🧠 Knowledge Graph Status")
-        st.metric("Total Nodes", ace_metrics["knowledge_graph_size"])
-        st.metric("Total Relationships", ace_metrics["total_relationships"])
-        st.metric("Adaptation Count", ace_metrics["adaptation_count"])
-        
-        # Performance metrics
-        st.subheader("📊 Performance Metrics")
-        learning_metrics = ace_metrics["learning_metrics"]
-        st.metric("Total Interactions", learning_metrics["total_interactions"])
-        st.metric("Response Quality Score", f"{learning_metrics['response_quality_score']:.3f}")
-        
-        # System actions
-        st.subheader("🔧 System Actions")
-        col1, col2, col3 = st.columns(3)
-        
-        with col1:
-            if st.button("💾 Save ACE State"):
-                st.session_state.ace_rag_system.save_ace_state("shifter_docs_ace")
-                st.success("✅ ACE state saved!")
-        
-        with col2:
-            if st.button("🔄 Reload ACE State"):
-                st.session_state.ace_rag_system.load_ace_state("shifter_docs_ace")
-                st.success("✅ ACE state reloaded!")
-        
-        with col3:
-            if st.button("🧹 Reset ACE System"):
-                if st.button("⚠️ Confirm Reset", type="secondary"):
-                    st.session_state.ace_rag_system = ACESystem(ShifterRAGSystem())
-                    st.success("✅ ACE system reset!")
+                    st.session_state.messages.append({"role": "user", "content": f"🖼️ {query}"})
+                    st.session_state.messages.append({"role": "assistant", "content": vision_response})
+                    st.rerun()
+
+        with st.expander("Advanced", expanded=False):
+            st.session_state.debug_mode = st.toggle("Debug mode", value=st.session_state.get("debug_mode", False))
+            if OPTIMIZED_AGENT_AVAILABLE:
+                st.session_state.use_optimized_agent = st.toggle(
+                    "Use optimized agent",
+                    value=st.session_state.get("use_optimized_agent", False),
+                )
+            if st.button("Clear chat", use_container_width=True):
+                st.session_state.messages = []
+                st.rerun()
+
+
+def main():
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+    if "active_panel" not in st.session_state:
+        st.session_state.active_panel = None
+    if "use_optimized_agent" not in st.session_state:
+        st.session_state.use_optimized_agent = False
+
+    _render_advanced_sidebar()
+
+    st.markdown('<p class="app-title">Shifter Assistant</p>', unsafe_allow_html=True)
+
+    st.markdown('<div id="nav-flow-anchor"></div>', unsafe_allow_html=True)
+    nav_cols = st.columns(4)
+    panel_options = [
+        ("get_started", "🚀 Start"),
+        ("checklist", "✅ Checklist"),
+        ("faq", "❓ FAQ"),
+        ("twiki", "📄 Wiki"),
+    ]
+    for col, (panel_key, label) in zip(nav_cols, panel_options):
+        with col:
+            is_active = st.session_state.active_panel == panel_key
+            if st.button(
+                label,
+                key=f"nav_{panel_key}",
+                use_container_width=True,
+                type="primary" if is_active else "secondary",
+            ):
+                st.session_state.active_panel = None if is_active else panel_key
+                st.rerun()
+
+    if st.session_state.active_panel:
+        with st.container(border=True):
+            close_col, _ = st.columns([1, 8])
+            with close_col:
+                if st.button("✕", key="close_panel"):
+                    st.session_state.active_panel = None
+                    st.rerun()
+            _render_info_panel(st.session_state.active_panel)
+
+    if st.session_state.get("pending_query"):
+        _process_chat_query(st.session_state.pending_query)
+        st.session_state.pending_query = None
+
+    if not st.session_state.messages:
+        with st.chat_message("assistant"):
+            st.markdown("Ask me about **PLUME** or **CALO** — or tap a button above.")
+
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    if user_query := st.chat_input("What do you need help with?"):
+        _process_chat_query(user_query)
+        st.rerun()
+
 
 if __name__ == "__main__":
     main()

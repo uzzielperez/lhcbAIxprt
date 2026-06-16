@@ -1,0 +1,48 @@
+Shifter Assistant — Dual License
+=================================
+
+Copyright (c) 2026 Uzziel Perez (@uzzielperez). All rights reserved.
+
+This software is dual-licensed. You may choose EITHER of the following:
+
+
+OPTION 1 — Open Source (Copyleft): GNU AGPL v3.0 or later
+---------------------------------------------------------
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+Key obligation (network copyleft): if you modify this software and make it
+available to users over a network (e.g. as a hosted web app), you MUST make the
+complete corresponding source code of your modified version available to those
+users under this same AGPL-3.0-or-later license. Any derivative work must remain
+under the AGPL.
+
+The full text of the GNU Affero General Public License v3.0 is available at:
+https://www.gnu.org/licenses/agpl-3.0.txt
+
+A copy should accompany this program. If not, see <https://www.gnu.org/licenses/>.
+
+
+OPTION 2 — Commercial License (proprietary use)
+-----------------------------------------------
+
+If the AGPL-3.0 copyleft terms do not suit your needs — for example, if you wish
+to incorporate this software into a proprietary or closed-source product, ship it
+without disclosing your source code, or obtain a private copy under different
+terms — you may purchase a separate commercial license.
+
+The commercial license permits companies and individuals to legally copy, embed,
+modify, and distribute this software outside the obligations of the AGPL.
+
+To purchase a commercial license or discuss terms, contact the copyright holder:
+  Uzziel Perez — https://github.com/uzzielperez
+
+Unless you have a valid commercial license agreement, your use of this software
+is governed by the AGPL-3.0-or-later terms in Option 1.
