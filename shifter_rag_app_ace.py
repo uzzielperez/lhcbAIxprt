@@ -88,52 +88,121 @@ st.set_page_config(
 # Custom CSS for ACE features
 st.markdown("""
     <style>
+    /* ---- Global dark canvas to match the mockups ---- */
+    .stApp { background-color: #0a0d14; }
+    .block-container {
+        max-width: 880px !important;
+        padding-top: 2.2rem !important;
+    }
+
+    /* ---- Centered bold title ---- */
     .app-title {
-        font-size: 1.5rem;
-        font-weight: 600;
-        margin: 0 0 0.25rem 0;
-        color: #fafafa;
+        font-size: 2.4rem;
+        font-weight: 800;
+        text-align: center;
+        letter-spacing: -0.02em;
+        margin: 0 0 1.6rem 0;
+        color: #ffffff;
     }
-    .app-subtitle {
-        font-size: 0.9rem;
-        color: #9ca3af;
-        margin: 0;
+
+    div[data-testid="stSidebar"] { background-color: #0e1117; }
+
+    /* ---- Nav bar: rounded pill buttons, bright -> dim ---- */
+    #nav-flow-anchor + div [data-testid="column"] button {
+        border-radius: 12px !important;
+        font-weight: 600 !important;
+        font-size: 1rem !important;
+        padding: 0.7rem 0.5rem !important;
+        border: none !important;
+        box-shadow: none !important;
+        transition: transform 0.08s ease, filter 0.15s ease;
     }
-    div[data-testid="stSidebar"] {
-        background-color: #171717;
+    #nav-flow-anchor + div [data-testid="column"] button:hover {
+        filter: brightness(1.08);
+        transform: translateY(-1px);
     }
     #nav-flow-anchor + div [data-testid="column"]:nth-child(1) button {
-        background: linear-gradient(135deg, #34d399 0%, #10b981 100%) !important;
-        color: #042f1a !important;
-        border: none !important;
-        font-weight: 600 !important;
+        background: linear-gradient(135deg, #4ade80 0%, #16a34a 100%) !important;
+        color: #052e16 !important;
     }
     #nav-flow-anchor + div [data-testid="column"]:nth-child(2) button {
-        background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%) !important;
-        color: #082f49 !important;
-        border: none !important;
-        font-weight: 600 !important;
+        background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%) !important;
+        color: #ffffff !important;
     }
     #nav-flow-anchor + div [data-testid="column"]:nth-child(3) button {
-        background: #475569 !important;
-        color: #f1f5f9 !important;
-        border: none !important;
+        background: #4b5563 !important;
+        color: #f9fafb !important;
     }
     #nav-flow-anchor + div [data-testid="column"]:nth-child(4) button {
-        background: #334155 !important;
-        color: #cbd5e1 !important;
-        border: none !important;
+        background: #1f2937 !important;
+        color: #d1d5db !important;
+        border: 1px solid #374151 !important;
     }
+    #nav-flow-anchor + div button[kind="primary"] {
+        outline: 2px solid rgba(255,255,255,0.85) !important;
+        outline-offset: 2px !important;
+    }
+
+    /* ---- Rounded dark card for opened panels ---- */
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        background: #11151f;
+        border: 1px solid #232a39 !important;
+        border-radius: 16px !important;
+        padding: 0.4rem 0.6rem !important;
+    }
+
+    /* ---- FAQ / link chips (secondary buttons inside cards) ---- */
+    div[data-testid="stVerticalBlockBorderWrapper"] button[kind="secondary"] {
+        background: #1a2030 !important;
+        border: 1px solid #2b3447 !important;
+        border-radius: 12px !important;
+        color: #e5e7eb !important;
+        font-weight: 500 !important;
+        text-align: left !important;
+        padding: 0.85rem 1rem !important;
+        justify-content: flex-start !important;
+        box-shadow: none !important;
+        transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] button[kind="secondary"]:hover {
+        background: #222a3d !important;
+        border-color: #3b82f6 !important;
+    }
+
+    /* ---- Expanders styled as soft rows ---- */
+    div[data-testid="stExpander"] details {
+        background: #161b27 !important;
+        border: 1px solid #262d3d !important;
+        border-radius: 12px !important;
+        margin-bottom: 0.5rem;
+    }
+    div[data-testid="stExpander"] summary {
+        font-weight: 600 !important;
+        font-size: 1.02rem !important;
+        padding: 0.9rem 1.1rem !important;
+    }
+
+    /* ---- Chat bubble look ---- */
+    div[data-testid="stChatMessage"] {
+        background: #11151f;
+        border: 1px solid #232a39;
+        border-radius: 14px;
+        padding: 0.6rem 0.9rem;
+    }
+
+    /* ---- Big rounded chat input with send icon ---- */
     div[data-testid="stChatInput"] textarea {
-        min-height: 88px !important;
-        font-size: 1.08rem !important;
+        min-height: 70px !important;
+        font-size: 1.1rem !important;
         line-height: 1.5 !important;
-        padding: 1rem 1.15rem !important;
-        border-radius: 14px !important;
+        padding: 1.1rem 1.25rem !important;
     }
-    div[data-testid="stChatInput"] {
-        padding-bottom: 0.5rem;
+    div[data-testid="stChatInput"] > div {
+        border-radius: 16px !important;
+        border: 1px solid #2b3447 !important;
+        background: #11151f !important;
     }
+    div[data-testid="stChatInput"] { padding-bottom: 0.5rem; }
     .ace-metric {
         background-color: #f0f8ff;
         border: 2px solid #4CAF50;
@@ -1122,12 +1191,12 @@ IMPORTANT_TWIKI_PAGES = [
 ]
 
 FAQ_ITEMS = [
-    {"label": "Morning checklist", "question": "What is the PLUME piquet morning checklist?"},
-    {"label": "Restart ECAL/HCAL", "question": "How do I restart the ECAL or HCAL system?"},
-    {"label": "4-cells problem", "question": "How do I solve the 4 vertical cells problem?"},
-    {"label": "Experts on call", "question": "Who are the CALO and PLUME experts on call?"},
-    {"label": "CALO shutdown", "question": "What are the emergency shutdown procedures for CALO?"},
-    {"label": "PLUME alarms", "question": "How do I handle PLUME alarms?"},
+    {"icon": "📋", "label": "Morning checklist", "question": "What is the PLUME piquet morning checklist?"},
+    {"icon": "👤", "label": "Experts on call", "question": "Who are the CALO and PLUME experts on call?"},
+    {"icon": "🔄", "label": "Restart ECAL/HCAL", "question": "How do I restart the ECAL or HCAL system?"},
+    {"icon": "⏻", "label": "CALO shutdown", "question": "What are the emergency shutdown procedures for CALO?"},
+    {"icon": "⚠️", "label": "4-cells problem", "question": "How do I solve the 4 vertical cells problem?"},
+    {"icon": "🔔", "label": "PLUME alarms", "question": "How do I handle PLUME alarms?"},
 ]
 
 GET_STARTED_STEPS = [
@@ -1200,11 +1269,19 @@ def _process_chat_query(user_query: str) -> None:
 
 def _render_info_panel(panel_key: str) -> None:
     if panel_key == "faq":
-        st.caption("Tap a topic to ask.")
+        st.markdown(
+            "<div style='text-align:center; font-size:2rem; margin:0.5rem 0 0.2rem;'>💬</div>"
+            "<p style='text-align:center; color:#9ca3af; margin:0 0 1rem;'>Tap a topic to ask.</p>",
+            unsafe_allow_html=True,
+        )
         cols = st.columns(2)
         for i, item in enumerate(FAQ_ITEMS):
             with cols[i % 2]:
-                if st.button(item["label"], key=f"faq_btn_{i}", use_container_width=True):
+                if st.button(
+                    f"{item['icon']}\u2002{item['label']}",
+                    key=f"faq_btn_{i}",
+                    use_container_width=True,
+                ):
                     _queue_chat_query(item["question"])
                     st.rerun()
 
@@ -1214,7 +1291,7 @@ def _render_info_panel(panel_key: str) -> None:
 
     elif panel_key == "get_started":
         for i, step in enumerate(GET_STARTED_STEPS, start=1):
-            with st.expander(f"{i}. {step['title']}", expanded=False):
+            with st.expander(f"{i}. {step['title']}  ·  {step['summary']}", expanded=False):
                 st.markdown(step["body"])
 
     elif panel_key == "checklist":
@@ -1303,10 +1380,10 @@ def main():
     st.markdown('<div id="nav-flow-anchor"></div>', unsafe_allow_html=True)
     nav_cols = st.columns(4)
     panel_options = [
-        ("get_started", "🚀 Start"),
-        ("checklist", "✅ Checklist"),
-        ("faq", "❓ FAQ"),
-        ("twiki", "📄 Wiki"),
+        ("get_started", "💬\u2002Start"),
+        ("checklist", "📋\u2002Checklist"),
+        ("faq", "❓\u2002FAQ"),
+        ("twiki", "📖\u2002Wiki"),
     ]
     for col, (panel_key, label) in zip(nav_cols, panel_options):
         with col:
@@ -1322,11 +1399,6 @@ def main():
 
     if st.session_state.active_panel:
         with st.container(border=True):
-            close_col, _ = st.columns([1, 8])
-            with close_col:
-                if st.button("✕", key="close_panel"):
-                    st.session_state.active_panel = None
-                    st.rerun()
             _render_info_panel(st.session_state.active_panel)
 
     if st.session_state.get("pending_query"):
@@ -1334,11 +1406,12 @@ def main():
         st.session_state.pending_query = None
 
     if not st.session_state.messages:
-        with st.chat_message("assistant"):
+        with st.chat_message("assistant", avatar="🤖"):
             st.markdown("Ask me about **PLUME** or **CALO** — or tap a button above.")
 
     for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
+        avatar = "🤖" if message["role"] == "assistant" else None
+        with st.chat_message(message["role"], avatar=avatar):
             st.markdown(message["content"])
 
     if user_query := st.chat_input("What do you need help with?"):
